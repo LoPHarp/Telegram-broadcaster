@@ -77,3 +77,14 @@ def test_sleep_is_still_noticed(engine, repo, content, clock, gw):
 
     asyncio.run(go())
     assert repo.run(r.id).status == "skipped" and repo.run(r.id).note == "missed"
+
+
+def test_a_wrong_clock_does_not_stop_posting_for_years(engine, repo, content, clock, gw):
+    setup(engine, repo, content, 1)
+    repo.set("next_send_allowed", "2031-01-01T10:00:00")  # set while the PC clock showed 2031
+    _due(engine, repo, clock)
+    assert asyncio.run(engine.tick()) is not None
+    from rassylka import summary
+    repo.set("summary_last", "2031-01-01T00:00:00")
+    clock.t = datetime(2026, 12, 8, 0, 5)
+    assert summary.due(repo, clock.t)

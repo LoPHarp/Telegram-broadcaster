@@ -27,6 +27,7 @@ MIN_GAP = 1  # below 3 minutes is not advised (the settings warn), but it is the
 TOO_CLOSE = timedelta(hours=24)
 VIEWS_EVERY = timedelta(minutes=30)
 VIEWS_DAYS = 14
+CLOCK_JUMP = timedelta(days=3)  # a pause longer than any FloodWait Telegram gives: the clock was wrong
 
 
 class Engine:
@@ -485,7 +486,16 @@ class Engine:
 
     # ---------- sending (п.8, 9)
     def _next_allowed(self) -> datetime | None:
-        return dt_parse(self.repo.get("next_send_allowed") or None)
+        try:
+            t = dt_parse(self.repo.get("next_send_allowed") or None)
+        except ValueError:
+            t = None
+        if t is not None and t - self.now() > CLOCK_JUMP:
+            # set while the computer's clock was wrong (years ahead): the pause would stop posting until then
+            log.warning("pause until %s ignored: the clock must have been wrong", t)
+            self.repo.set("next_send_allowed", "")
+            return None
+        return t
 
     def _pause_after_send(self, now):
         lo, hi = self.gap()

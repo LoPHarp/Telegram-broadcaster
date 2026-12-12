@@ -22,7 +22,12 @@ def due(repo: Repo, now: datetime) -> bool:
     if not repo.get_bool("summary_daily"):
         return False
     at = send_time(repo, now.date())
-    last = dt_parse(repo.get("summary_last") or None)
+    try:
+        last = dt_parse(repo.get("summary_last") or None)
+    except ValueError:
+        last = None
+    if last is not None and last > now + timedelta(days=1):
+        last = None  # noted while the computer's clock was wrong (ahead): otherwise no summary until that date
     return now >= at and (last is None or last < at)
 
 
