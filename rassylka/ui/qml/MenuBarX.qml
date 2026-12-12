@@ -43,6 +43,7 @@ Rectangle {
             MenuSep { }
             MenuItemX { text: backend.s.menu_export; onTriggered: root.act.exportSettings() }
             MenuItemX { text: backend.s.menu_import; onTriggered: root.act.importSettings() }
+            MenuItemX { text: backend.s.menu_export_csv; onTriggered: root.act.exportJournal() }
             MenuSep { }
             MenuItemX { text: backend.s.menu_tray; enabled: appEnv.trayAvailable; onTriggered: root.act.toTray() }
             MenuItemX { text: backend.s.menu_logout; onTriggered: root.act.logout() }

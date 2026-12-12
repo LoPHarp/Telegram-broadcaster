@@ -54,6 +54,7 @@ ApplicationWindow {
         function exportSettings() { exportDlg.open() }
         function warn(text) { confirm.ask(text, "", null, { info: true, danger: true }) }
         function importSettings() { importDlg.open() }
+        function exportJournal() { csvDlg.open() }
         function showNotices() {
             if (win.shown !== "main" || win.shattering) return
             if (backend.accountAlert.show && !alertDlg.opened) alertDlg.open()
@@ -145,6 +146,14 @@ ApplicationWindow {
         onAccepted: backend.exportSettings(selectedFile)
     }
     FileDialog {
+        id: csvDlg
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["CSV (*.csv)"]
+        defaultSuffix: "csv"
+        currentFile: "file:///rassylka-journal-" + new Date().toISOString().slice(0, 10) + ".csv"
+        onAccepted: backend.exportJournal(selectedFile)
+    }
+    FileDialog {
         id: importDlg
         fileMode: FileDialog.OpenFile
         nameFilters: ["Rassylka (*.rassylka)"]
@@ -159,6 +168,7 @@ ApplicationWindow {
             { title: backend.s.test_saved, run: function () { backend.sendTest() }, enabled: !backend.editor.tooLong && !backend.editor.previewEmpty },
             { title: backend.s.reroll_time, run: act.reroll },
             { title: backend.s.check_chats, run: act.checkChats },
+            { title: backend.s.menu_export_csv, run: act.exportJournal },
             { title: backend.s.apply_all_channels, run: act.applyAll, enabled: backend.mode === "detailed" },
             { title: backend.s.revert_general, run: act.revertGeneral, enabled: act.canRevert },
             { title: backend.botEnabled ? backend.s.bot_disable : backend.s.bot_enable, run: function () { backend.toggleBot() } },

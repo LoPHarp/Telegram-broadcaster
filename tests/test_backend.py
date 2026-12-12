@@ -200,3 +200,27 @@ def test_check_chats_stops_on_flood_wait(bk):
     asyncio.run(bk._check_chats(pace=0))
     c = bk.chatCheck
     assert c["done"] == 1 and "10" in c["error"] and not c["running"]
+
+
+def test_journal_exports_to_csv_for_excel(bk, tmp_path):
+    from datetime import datetime
+
+    from tests.conftest import add_channels
+    (cid,) = add_channels(bk.repo, 1)
+    r1 = bk.repo.add_run(cid, datetime(2026, 12, 11, 14, 30))
+    bk.repo.update_run(r1, status="sent", sent_at="2026-12-11T14:31:00", variant=1, views=57, link="https://t.me/c/1/2")
+    r2 = bk.repo.add_run(cid, datetime(2026, 12, 12, 15, 0))
+    bk.repo.update_run(r2, status="error", error="write_forbidden")
+    bk.repo.add_run(cid, datetime(2026, 12, 18, 15, 0))
+    out = tmp_path / "journal"
+    bk.exportJournal(str(out))
+    raw = (tmp_path / "journal.csv").read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")  # BOM: Excel shows Cyrillic
+    import csv
+    rows = list(csv.reader(raw.decode("utf-8-sig").splitlines(), delimiter=";"))
+    assert rows[0][2] == "Чат" and len(rows) == 4
+    sent = next(r for r in rows if r[4] == "опубликовано")
+    assert sent[1] == "11.12.2026 14:31" and sent[5] == "2" and sent[6] == "57" and sent[7].startswith("https://")
+    err = next(r for r in rows if r[4] == "ошибка")
+    assert "запретил" in err[8]
+    assert any(r[4] == "запланировано" and r[8] == "" for r in rows)

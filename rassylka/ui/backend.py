@@ -1801,6 +1801,67 @@ class Backend(QObject):
         return {"id": r.id, "channel": ch.title, "avatar": file_url(ch.avatar_path), "initials": initials(ch.title),
                 "color": color_for(ch.tg_peer_id)}
 
+    @staticmethod
+    def _done_status(r) -> str:
+        return "sent_late" if r.status == "sent" and r.original_planned_at and r.note != "send_now" else r.status
+
+    def _done_texts(self, r, n_variants: int = 1, views: bool = True) -> tuple[str, list[str]]:
+        """What went wrong (or why skipped) and the small extras of a finished publication."""
+        err = self._err_text(r.error, r.error_arg, r.note) if r.status == "error" else ""
+        if r.status == "sent" and r.note == "delete_failed":
+            err = self.t("err_delete_failed")
+        if r.status == "skipped":
+            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip"}.get(
+                r.note or "", "note_missed_skip"))
+        extra = []
+        if r.status == "sent" and r.views is not None and views:
+            extra.append(self.plural("views", r.views))
+        if r.status == "sent" and r.variant is not None and n_variants > 1:
+            extra.append(self.t("variant_short", r.variant + 1))
+        if r.status == "sent" and r.note == "send_now":
+            extra.append(self.t("note_sent_now"))
+        if r.status == "error" and r.note == "partial":
+            extra.append(self.t("note_partial"))
+        if r.status == "error" and r.error_detail and r.error != "unknown":
+            extra.append(r.error_detail)
+        return err, extra
+
+    def journal_table(self) -> list[list]:
+        """The whole journal (planned and finished, newest first) as rows for a spreadsheet."""
+        chans = {c.id: c for c in self.repo.channels()}
+        head = [self.t(k) for k in ("csv_planned", "csv_sent", "csv_chat", "csv_kind", "csv_status", "csv_variant",
+                                     "csv_views", "csv_link", "csv_details")]
+        rows = []
+        for r in self.repo.q("SELECT * FROM run ORDER BY COALESCE(sent_at, planned_at) DESC"):
+            ch = chans.get(r.channel_id)
+            if not ch:
+                continue
+            active = r.status in ("planned", "rescheduled")
+            st = r.status if active else self._done_status(r)
+            err, extra = ("", []) if active else self._done_texts(r, 1, views=False)  # own columns for those
+            rows.append([
+                dt_parse(r.original_planned_at or r.planned_at).strftime("%d.%m.%Y %H:%M"),
+                dt_parse(r.sent_at).strftime("%d.%m.%Y %H:%M") if r.sent_at else "",
+                ch.title, self.t("kind_channel" if ch.kind == "channel" else "kind_group"), self.t(f"st_{st}"),
+                r.variant + 1 if r.variant is not None and r.status == "sent" else "",
+                r.views if r.views is not None else "", r.link or "", " · ".join(x for x in [err] + extra if x),
+            ])
+        return [head] + rows
+
+    @Slot("QVariant")
+    def exportJournal(self, url):
+        """Файл → Выгрузить журнал в CSV: «;» and UTF-8 with BOM, so Excel opens it with Cyrillic and columns."""
+        import csv
+        path = self._local(url)
+        if not path.lower().endswith(".csv"):
+            path += ".csv"
+        try:
+            with open(path, "w", encoding="utf-8-sig", newline="") as f:
+                csv.writer(f, delimiter=";").writerows(self.journal_table())
+            self.toast.emit(self.t("csv_done", os.path.basename(path)), "info")
+        except OSError as e:
+            self.toast.emit(str(e), "error")
+
     def refresh_journal(self):
         chans = {c.id: c for c in self.repo.channels()}
         detailed = self.mode == "detailed"
@@ -1837,27 +1898,11 @@ class Backend(QObject):
             ch = chans.get(r.channel_id)
             if not ch or (self._j_channel and r.channel_id != self._j_channel):
                 continue
-            st = "sent_late" if r.status == "sent" and r.original_planned_at and r.note != "send_now" else r.status
+            st = self._done_status(r)
             if self._j_status and self._j_status != st and not (self._j_status == "sent" and st == "sent_late"):
                 continue
             t = dt_parse(r.sent_at or r.planned_at)
-            err = self._err_text(r.error, r.error_arg, r.note) if r.status == "error" else ""
-            if r.status == "sent" and r.note == "delete_failed":
-                err = self.t("err_delete_failed")
-            if r.status == "skipped":
-                err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip"}.get(
-                    r.note or "", "note_missed_skip"))
-            extra = []
-            if r.status == "sent" and r.views is not None:
-                extra.append(self.plural("views", r.views))
-            if r.status == "sent" and r.variant is not None and nvar.get(r.channel_id, 1) > 1:
-                extra.append(self.t("variant_short", r.variant + 1))
-            if r.status == "sent" and r.note == "send_now":
-                extra.append(self.t("note_sent_now"))
-            if r.status == "error" and r.note == "partial":
-                extra.append(self.t("note_partial"))
-            if r.status == "error" and r.error_detail and r.error != "unknown":
-                extra.append(r.error_detail)
+            err, extra = self._done_texts(r, nvar.get(r.channel_id, 1))
             row = {**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
                    "status": st, "statusText": self.t(f"st_{st}"), "errorText": err, "link": r.link or "",
                    "details": " · ".join(x for x in [err] + extra if x)}
