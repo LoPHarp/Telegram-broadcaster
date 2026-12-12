@@ -122,3 +122,24 @@ def test_removing_a_chat_keeps_the_other_times(bk):
     bk.removeChannel(ids[0])
     after = {r.channel_id: r.planned_at for r in bk.repo.active_runs()}
     assert after == {k: v for k, v in before.items() if k != ids[0]}
+
+
+def test_second_copy_hands_over_to_the_first(qapp, tmp_path):
+    from PySide6.QtCore import QCoreApplication
+    from rassylka.single import SingleInstance, key_for
+    key = key_for(str(tmp_path))
+    first = SingleInstance(key)
+    assert first.primary
+    shown = []
+    first.activated.connect(lambda: shown.append(1))
+    second = SingleInstance(key)
+    assert not second.primary  # it quits; the running copy shows its window
+    for _ in range(50):
+        QCoreApplication.processEvents()
+        if shown:
+            break
+        import time
+        time.sleep(0.01)
+    assert shown
+    first.close()
+    assert key_for(str(tmp_path / "demo")) != key  # the demo never blocks the real app

@@ -170,6 +170,14 @@ class App:
         QApplication.setOrganizationName("Rassylka")
         self.qapp = QApplication.instance() or QApplication(sys.argv[:1])
         self.qapp.setQuitOnLastWindowClosed(False)
+        from .single import SingleInstance, key_for
+        work_dir = data_dir() / "demo" if self.args.demo else data_dir()
+        self.single = SingleInstance(key_for(str(work_dir.resolve())))
+        if not self.single.primary:
+            # the app is already running (in the tray): it shows its window, this copy quits
+            log.info("already running: asked the running copy to show its window")
+            logging.shutdown()
+            sys.exit(0)
         self.qapp.setWindowIcon(make_icon())
         fonts = resource_dir() / "assets" / "fonts"
         if fonts.is_dir():
@@ -248,6 +256,7 @@ class App:
             self._make_tray()
         if a.minimized and tray_ok:
             self.window.hide()
+        self.single.activated.connect(self.show_window)
         self.qapp.aboutToQuit.connect(self._on_quit)
 
     def _detect_renderer(self):
@@ -291,6 +300,7 @@ class App:
 
     def shutdown(self):
         self.backend.keep_awake.release()
+        self.single.close()
         for t in list(self.backend._tasks):
             t.cancel()
         if self.tray:
