@@ -1,0 +1,280 @@
+"""п.6.3 planning, п.8 queue, п.9 errors, п.10 missed — on the fake gateway."""
+import asyncio
+from datetime import datetime, time, timedelta
+
+from rassylka import errors
+from rassylka.db import dt_parse, ids_parse
+from rassylka.schedule import Schedule
+from tests.conftest import add_channels
+
+MON = datetime(2026, 12, 7).date()
+
+
+def run(coro):
+    return asyncio.run(coro)
+
+
+def planned(repo):
+    return sorted(dt_parse(r.planned_at) for r in repo.active_runs())
+
+
+def setup(engine, repo, content, n=3, **sk):
+    ids = add_channels(repo, n)
+    content.set_global_text("Продам кафе")
+    sid, _ = engine.global_schedule()
+    s = Schedule(cycle_start=MON, **sk)
+    engine.set_schedule(None, s)
+    return ids
+
+
+def test_plans_one_run_per_channel_with_gap(engine, repo, content):
+    setup(engine, repo, content, 5)
+    ts = planned(repo)
+    assert len(ts) == 5
+    assert all(timedelta(minutes=4) <= b - a <= timedelta(minutes=10) for a, b in zip(ts, ts[1:]))
+    assert all(t.weekday() in (4, 5) and time(14) <= t.time() <= time(16) for t in ts)
+
+
+def test_independent_schedules_respect_gap(engine, repo, content):
+    ids = setup(engine, repo, content, 6)
+    engine.set_same_for_all(False)
+    narrow = Schedule(cycle_start=MON, day_mode="fixed", fixed_day_offset=4, time_from=time(14), time_to=time(14, 40))
+    for cid in ids:
+        engine.set_schedule(cid, narrow.copy())
+    ts = planned(repo)
+    assert len(ts) == 6
+    assert all(b - a >= timedelta(minutes=3) for a, b in zip(ts, ts[1:]))
+    assert all(t.date() == datetime(2026, 12, 11).date() for t in ts)
+
+
+def test_window_full_warning(engine, repo, content):
+    setup(engine, repo, content, 25, time_from=time(14), time_to=time(15))
+    assert engine.plan_warning and engine.plan_warning["count"] == 25
+
+
+def test_reroll_changes_time_but_stays_in_window(engine, repo, content):
+    (cid,) = setup(engine, repo, content, 1)
+    before = planned(repo)[0]
+    seen = {before}
+    for _ in range(5):
+        engine.reroll(cid)
+        t = planned(repo)[0]
+        assert t.weekday() in (4, 5) and time(14) <= t.time() <= time(16)
+        seen.add(t)
+    assert len(seen) > 1
+    assert len(repo.active_runs()) == 1
+
+
+def test_schedule_change_replans(engine, repo, content):
+    setup(engine, repo, content, 2)
+    engine.set_schedule(None, Schedule(cycle_start=MON, day_mode="fixed", fixed_day_offset=2,
+                                       time_mode="fixed", time_fixed=time(10)))
+    ts = planned(repo)
+    assert ts[0] == datetime(2026, 12, 9, 10, 0) and len(ts) == 2
+
+
+def test_queue_sends_with_pause_and_plans_next_cycle(engine, repo, content, clock, gw):
+    setup(engine, repo, content, 3)
+    ts = planned(repo)
+    clock.t = ts[-1] + timedelta(minutes=1)  # all three are due at once (e.g. after a hang)
+    assert run(engine.tick()) is not None
+    assert run(engine.tick()) is None  # pause between chats is enforced
+    nxt = dt_parse(repo.get("next_send_allowed"))
+    assert timedelta(minutes=4) <= nxt - clock.t <= timedelta(minutes=10)
+    clock.t = nxt
+    assert run(engine.tick()) is not None
+    assert len(gw.sent) == 2
+    sent = repo.runs(statuses=("sent",))
+    assert len(sent) == 2
+    # next cycle planned for sent channels
+    nxt_runs = [dt_parse(r.planned_at) for r in repo.active_runs(sent[0].channel_id)]
+    assert len(nxt_runs) == 1 and nxt_runs[0] > datetime(2026, 12, 13)
+
+
+def test_bot_disabled_sends_nothing(engine, repo, content, clock):
+    setup(engine, repo, content, 1)
+    engine.set_bot_enabled(False)
+    clock.t = planned(repo)[0] + timedelta(minutes=1)
+    assert run(engine.tick()) is None
+
+
+def _due(engine, repo, clock):
+    clock.t = planned(repo)[0]
+    return repo.active_runs()[0]
+
+
+def test_flood_wait_waits_and_retries(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    r = _due(engine, repo, clock)
+    gw.failures[repo.channel(cid).tg_peer_id] = [errors.FloodWait(seconds=600)]
+    run(engine.tick())
+    r2 = repo.run(r.id)
+    assert r2.status == "rescheduled" and r2.note == "flood_wait" and r2.error_arg == 10
+    assert dt_parse(r2.planned_at) == clock.t + timedelta(minutes=10)
+    clock.t += timedelta(minutes=10)
+    run(engine.tick())
+    assert repo.run(r.id).status == "sent"
+
+
+def test_slow_mode_moves_publication(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    r = _due(engine, repo, clock)
+    gw.failures[repo.channel(cid).tg_peer_id] = [errors.SlowMode(seconds=1800)]
+    run(engine.tick())
+    r2 = repo.run(r.id)
+    assert r2.status == "rescheduled" and r2.note == "slow_mode"
+    assert dt_parse(r2.planned_at) >= clock.t + timedelta(minutes=30)
+
+
+def test_fatal_errors_mark_channel_and_do_not_block_others(engine, repo, content, clock, gw):
+    a, b = setup(engine, repo, content, 2)
+    for cid, exc in ((a, errors.WriteForbidden()), (b, None)):
+        if exc:
+            gw.permanent[repo.channel(cid).tg_peer_id] = exc
+    clock.t = planned(repo)[-1]
+    run(engine.tick())
+    clock.t = dt_parse(repo.get("next_send_allowed"))
+    run(engine.tick())
+    assert repo.channel(a).last_status == "error" and repo.channel(a).last_error == "write_forbidden"
+    assert repo.channel(b).last_status == "ok"
+    err = repo.runs(a, ("error",))
+    assert len(err) == 1  # not retried
+    assert repo.unseen_errors() == 1
+    repo.mark_errors_seen()
+    assert repo.unseen_errors() == 0
+
+
+def test_banned_and_not_found(engine, repo, content, clock, gw):
+    for exc, code in ((errors.Banned(), "banned"), (errors.ChatNotFound(), "chat_not_found")):
+        repo.ex("DELETE FROM run")
+        repo.ex("DELETE FROM channel")
+        repo.set("next_send_allowed", "")
+        (cid,) = setup(engine, repo, content, 1)
+        gw.permanent[repo.channel(cid).tg_peer_id] = exc
+        _due(engine, repo, clock)
+        run(engine.tick())
+        assert repo.runs(cid, ("error",))[0].error == code
+        gw.permanent.clear()
+
+
+def test_network_retry_then_give_up(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    peer = repo.channel(cid).tg_peer_id
+    r = _due(engine, repo, clock)
+    gw.permanent[peer] = errors.NetworkError()
+    run(engine.tick())
+    r2 = repo.run(r.id)
+    assert r2.status == "rescheduled" and dt_parse(r2.planned_at) == clock.t + timedelta(minutes=5)
+    for _ in range(400):
+        clock.t = dt_parse(repo.run(r.id).planned_at)
+        run(engine.tick())
+        if repo.run(r.id).status == "error":
+            break
+    assert repo.run(r.id).error == "network"
+    assert clock.t.time() <= time(21)
+
+
+def test_delete_previous_announcement(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    repo.set("mode", "detailed")
+    repo.update_channel(cid, delete_previous=1)
+    peer = repo.channel(cid).tg_peer_id
+    _due(engine, repo, clock)
+    run(engine.tick())
+    first_ids = ids_parse(repo.runs(cid, ("sent",))[0].tg_message_ids)
+    clock.t = planned(repo)[0]
+    run(engine.tick())
+    assert gw.deleted == [(peer, first_ids)]
+    # deletion failure → note, but publication still goes out
+    gw.delete_fail.add(peer)
+    clock.t = planned(repo)[0]
+    run(engine.tick())
+    last = repo.runs(cid, ("sent",), order="id")[-1]
+    assert last.note == "delete_failed"
+    # simple mode: toggle ignored
+    repo.set("mode", "simple")
+    gw.deleted.clear()
+    gw.delete_fail.clear()
+    clock.t = planned(repo)[0]
+    run(engine.tick())
+    assert gw.deleted == []
+
+
+def test_too_long_text_is_error_not_sent(engine, repo, content, clock, gw, make_file):
+    (cid,) = setup(engine, repo, content, 1)
+    content.add_file(None, make_file("a.jpg"))
+    content.set_global_text("я" * 2000)
+    _due(engine, repo, clock)
+    run(engine.tick())
+    assert repo.runs(cid, ("error",))[0].error == "too_long"
+    assert gw.sent == []
+
+
+# ---- п.10 missed publications
+def _miss(engine, repo, content, clock, policy, n=2):
+    repo.set("missed_policy", policy)
+    setup(engine, repo, content, n)
+    last = planned(repo)[-1]
+    clock.t = last + timedelta(hours=1)  # app was off
+    engine.handle_missed()
+
+
+def test_missed_skip(engine, repo, content, clock):
+    _miss(engine, repo, content, clock, "skip")
+    assert len(repo.runs(statuses=("skipped",))) == 2
+    assert all(dt_parse(r.planned_at) > clock.t for r in repo.active_runs())
+
+
+def test_missed_asap_in_queue_with_pause(engine, repo, content, clock):
+    _miss(engine, repo, content, clock, "asap", 3)
+    resch = repo.runs(statuses=("rescheduled",))
+    ts = sorted(dt_parse(r.planned_at) for r in resch)
+    assert len(ts) == 3 and ts[0] >= clock.t - timedelta(minutes=1)
+    assert all(b - a >= timedelta(minutes=3) for a, b in zip(ts, ts[1:]))
+
+
+def test_missed_asap_at_night_waits_for_active_hours(engine, repo, content, clock):
+    repo.set("missed_policy", "asap")
+    setup(engine, repo, content, 1)
+    clock.t = datetime(2026, 12, 11, 23, 30)
+    repo.ex("UPDATE run SET planned_at='2026-12-11T15:00:00'")
+    engine.handle_missed()
+    r = repo.runs(statuses=("rescheduled",))[0]
+    assert dt_parse(r.planned_at) == datetime(2026, 12, 12, 7, 0)
+    assert r.original_planned_at == "2026-12-11T15:00:00"
+
+
+def test_missed_nearest_respects_distance_and_gap(engine, repo, content, clock):
+    _miss(engine, repo, content, clock, "nearest", 3)
+    ts = sorted(dt_parse(r.planned_at) for r in repo.runs(statuses=("rescheduled",)))
+    assert len(ts) == 3
+    assert all(time(7) <= t.time() <= time(21) for t in ts)
+    assert all(b - a >= timedelta(minutes=3) for a, b in zip(ts, ts[1:]))
+
+
+def test_missed_too_close_to_next_cycle_is_skipped(engine, repo, content, clock):
+    repo.set("missed_policy", "nearest")
+    setup(engine, repo, content, 1, period_days=2, day_mode="fixed", time_mode="fixed", time_fixed=time(10))
+    # run on Mon 10:00 missed; next cycle Wed 10:00. App starts Tue 20:00 → nearest slot Tue 20:00 < 24h before Wed
+    repo.ex("UPDATE run SET planned_at='2026-12-07T10:00:00'")
+    clock.t = datetime(2026, 12, 8, 20, 0)
+    engine.handle_missed()
+    r = repo.runs(statuses=("skipped",))
+    assert len(r) == 1 and r[0].note == "missed_too_close"
+    assert planned(repo)[0] == datetime(2026, 12, 9, 10, 0)
+
+
+def test_missed_never_sent_as_batch(engine, repo, content, clock, gw):
+    _miss(engine, repo, content, clock, "asap", 4)
+    clock.t += timedelta(hours=3)
+    sent = 0
+    for _ in range(10):
+        if run(engine.tick()):
+            sent += 1
+    assert sent == 1
+
+
+def test_send_test_to_saved_messages(engine, repo, content, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    run(engine.send_test(cid))
+    assert gw.sent[-1].peer_id == "me" and gw.sent[-1].text == "Продам кафе"

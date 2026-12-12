@@ -1,0 +1,312 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import io
+import logging
+import os
+import shutil
+import sys
+from pathlib import Path
+
+os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
+# Linux: «open file» windows come from the desktop itself (KDE / GNOME) through the xdg portal,
+# not Qt's own window. Windows uses its own dialog anyway. Without a portal Qt falls back to its dialog.
+if sys.platform.startswith("linux") and not os.environ.get("QT_QPA_PLATFORMTHEME"):
+    os.environ["QT_QPA_PLATFORMTHEME"] = "xdgdesktopportal"
+
+from PySide6.QtCore import QEvent, QObject, Property, QSize, Qt, QUrl, Signal, Slot  # noqa: E402
+from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon, QImage  # noqa: E402
+from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
+from PySide6.QtQuick import QQuickImageProvider, QQuickWindow, QSGRendererInterface  # noqa: E402
+from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon  # noqa: E402
+
+from .content import Content  # noqa: E402
+from .db import Repo  # noqa: E402
+from .engine import Engine  # noqa: E402
+from .paths import data_dir, resource_dir  # noqa: E402
+from .strings import tr  # noqa: E402
+from .ui.backend import Backend  # noqa: E402
+
+log = logging.getLogger("rassylka")
+
+
+class QrProvider(QQuickImageProvider):
+    def __init__(self, backend: Backend):
+        super().__init__(QQuickImageProvider.ImageType.Image)
+        self.backend = backend
+
+    def requestImage(self, id_, size, requested):
+        import qrcode
+        url = self.backend.qr_url() or "about:blank"
+        qr = qrcode.QRCode(border=1, box_size=12, error_correction=qrcode.constants.ERROR_CORRECT_M)
+        qr.add_data(url)
+        qr.make(fit=True)
+        buf = io.BytesIO()
+        qr.make_image(fill_color="black", back_color="white").save(buf, "PNG")
+        img = QImage.fromData(buf.getvalue(), "PNG")
+        if size is not None:
+            try:
+                size.setWidth(img.width())
+                size.setHeight(img.height())
+            except AttributeError:
+                pass
+        return img
+
+
+class Env(QObject):
+    """Static facts about the environment for QML."""
+    changed = Signal()
+
+    def __init__(self, tray: bool, auto_simple: bool, parent=None):
+        super().__init__(parent)
+        self._tray = tray
+        self._auto_simple = auto_simple
+        self._software = False
+
+    def set_software(self, on: bool):
+        if on != self._software:
+            self._software = on
+            self.changed.emit()
+
+    @Property(bool, notify=changed)
+    def software(self):
+        """Qt Quick runs on the software renderer: no shader effects at all."""
+        return self._software
+
+    @Property(bool, notify=changed)
+    def trayAvailable(self):
+        return self._tray
+
+    @Property(bool, notify=changed)
+    def autoSimpleAnimations(self):
+        return self._auto_simple or self._software
+
+    @Property(str, constant=True)
+    def fontFamily(self):
+        fams = set(QFontDatabase.families())
+        for f in ("Inter", "Manrope", "Segoe UI", "Noto Sans", "Ubuntu", "DejaVu Sans"):
+            if f in fams:
+                return f
+        return QGuiApplication.font().family()
+
+    @Property(str, constant=True)
+    def monoFamily(self):
+        fams = set(QFontDatabase.families())
+        for f in ("JetBrains Mono", "Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono"):
+            if f in fams:
+                return f
+        return QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+
+
+def _reduce_motion() -> bool:
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            val = ctypes.c_bool(True)
+            ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(val), 0)  # SPI_GETCLIENTAREAANIMATION
+            return not val.value
+        import subprocess
+        out = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "enable-animations"],
+                             capture_output=True, text=True, timeout=2)
+        return out.stdout.strip() == "false"
+    except Exception:
+        return False
+
+
+def parse_args(argv):
+    p = argparse.ArgumentParser(prog="rassylka")
+    p.add_argument("--demo", action="store_true", help="run on fake Telegram data")
+    p.add_argument("--minimized", action="store_true", help="start hidden in the tray")
+    p.add_argument("--demo-password", action="store_true", help="demo: ask for a cloud password (demo)")
+    p.add_argument("--demo-instant", action="store_true", help="demo: skip the QR screen")
+    return p.parse_args(argv)
+
+
+def _load_env():
+    try:
+        from dotenv import load_dotenv
+        for cand in (Path.cwd() / ".env", Path(sys.executable).parent / ".env", data_dir() / ".env",
+                     Path(__file__).resolve().parents[1] / ".env"):
+            if cand.exists():
+                load_dotenv(cand)
+                break
+    except ImportError:
+        pass
+
+
+def make_icon() -> QIcon:
+    p = resource_dir() / "assets" / "icon.png"
+    return QIcon(str(p)) if p.exists() else QIcon()
+
+
+
+class _ZoomWheel(QObject):
+    """Ctrl + mouse wheel changes the interface scale (touchpads send small steps: they are summed up)."""
+
+    def __init__(self, backend):
+        super().__init__()
+        self.backend, self.acc = backend, 0
+
+    def eventFilter(self, obj, ev):
+        if ev.type() == QEvent.Type.Wheel and ev.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.acc += ev.angleDelta().y()
+            if abs(self.acc) >= 120:
+                self.backend.zoomStep(1 if self.acc > 0 else -1)
+                self.acc = 0
+            return True
+        return False
+
+class App:
+    def __init__(self, argv=None):
+        self.args = parse_args(argv if argv is not None else sys.argv[1:])
+        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        QApplication.setApplicationName("Rassylka")
+        QApplication.setOrganizationName("Rassylka")
+        self.qapp = QApplication.instance() or QApplication(sys.argv[:1])
+        self.qapp.setQuitOnLastWindowClosed(False)
+        self.qapp.setWindowIcon(make_icon())
+        fonts = resource_dir() / "assets" / "fonts"
+        if fonts.is_dir():
+            for f in fonts.glob("*.[ot]tf"):
+                QFontDatabase.addApplicationFont(str(f))
+        import qasync
+        self.loop = qasync.QEventLoop(self.qapp)
+        asyncio.set_event_loop(self.loop)
+        self._build()
+
+    def _build(self):
+        a = self.args
+        base = data_dir()
+        if a.demo:
+            d = base / "demo"
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir(parents=True)
+        else:
+            d = base
+        self.dir = str(d)
+        self.repo = Repo(str(d / "rassylka.db"))
+        self.content = Content(self.repo, str(d / "files"))
+        api_ok = True
+        from .session_store import SessionStore
+        if a.demo:
+            from .gateway.fake import FakeGateway
+            self.gw = FakeGateway(require_password=a.demo_password, authorized=a.demo_instant, login_delay=3.0)
+            from . import demo
+            demo.seed(self.repo, self.content, self.dir, self.gw)
+            store = SessionStore(self.dir, lambda _s: self.gw)
+        else:
+            _load_env()
+            api_id, api_hash = os.environ.get("TG_API_ID"), os.environ.get("TG_API_HASH")
+            if api_id and api_hash and api_id.isdigit():
+                from .gateway.telethon_gw import TelethonGateway
+                plain = str(d / "telegram")
+
+                def make(session_string=None):
+                    return TelethonGateway(plain, int(api_id), api_hash, session_string)
+                store = SessionStore(self.dir, make, (plain + ".session", plain + ".session-journal"),
+                                     lambda s: TelethonGateway.write_plain_session(plain, s))
+                # a protected login is opened only after the password is entered (see Backend.start)
+                self.gw = None if store.protected() else make()
+            else:
+                from .gateway.fake import FakeGateway
+                self.gw = FakeGateway(login_delay=None)
+                store = None
+                api_ok = False
+        self.engine = Engine(self.repo, self.content, self.gw)
+        self.backend = Backend(self.repo, self.content, self.engine, self.gw, self.dir, demo=a.demo, api_ok=api_ok,
+                               store=store)
+
+        self.qml = QQmlApplicationEngine()
+        self.qml.addImageProvider("qr", QrProvider(self.backend))
+        tray_ok = QSystemTrayIcon.isSystemTrayAvailable() and QGuiApplication.platformName() not in ("offscreen", "minimal")
+        software = (QQuickWindow.graphicsApi() == QSGRendererInterface.GraphicsApi.Software
+                    or os.environ.get("QT_QUICK_BACKEND") == "software")
+        self.env = Env(tray_ok, software or _reduce_motion())
+        ctx = self.qml.rootContext()
+        ctx.setContextProperty("backend", self.backend)
+        ctx.setContextProperty("appEnv", self.env)
+        self.qml.addImportPath(str(resource_dir() / "ui" / "qml"))
+        self.qml.load(QUrl.fromLocalFile(str(resource_dir() / "ui" / "qml" / "Main.qml")))
+        if not self.qml.rootObjects():
+            raise SystemExit("QML failed to load")
+        self.window: QQuickWindow = self.qml.rootObjects()[0]
+        self.window.sceneGraphInitialized.connect(self._detect_renderer)
+        self._zoom_wheel = _ZoomWheel(self.backend)
+        self.window.installEventFilter(self._zoom_wheel)
+        if self.window.isSceneGraphInitialized():
+            self._detect_renderer()
+        self.tray = None
+        if tray_ok:
+            self._make_tray()
+        if a.minimized and tray_ok:
+            self.window.hide()
+        self.qapp.aboutToQuit.connect(self._on_quit)
+
+    def _detect_renderer(self):
+        ri = self.window.rendererInterface()
+        sw = ri is not None and ri.graphicsApi() == QSGRendererInterface.GraphicsApi.Software
+        self.env.set_software(sw)
+
+    def _make_tray(self):
+        self.tray = QSystemTrayIcon(make_icon(), self.qapp)
+        menu = QMenu()
+        self._act_open = menu.addAction("")
+        self._act_toggle = menu.addAction("")
+        menu.addSeparator()
+        self._act_quit = menu.addAction("")
+        self._act_open.triggered.connect(self.show_window)
+        self._act_toggle.triggered.connect(self.backend.toggleBot)
+        self._act_quit.triggered.connect(self.backend.quit)
+        self.tray.setContextMenu(menu)
+        self._tray_menu = menu
+        self.tray.activated.connect(lambda r: self.show_window() if r == QSystemTrayIcon.ActivationReason.Trigger else None)
+        self.backend.langChanged.connect(self._retranslate_tray)
+        self.backend.stateChanged.connect(self._retranslate_tray)
+        self.backend.trayMessage.connect(lambda m: self.tray.showMessage(tr(self.backend.lang, "app_name"), m))
+        self._retranslate_tray()
+        self.tray.show()
+
+    def _retranslate_tray(self):
+        L = self.backend.lang
+        self._act_open.setText(tr(L, "tray_open"))
+        self._act_toggle.setText(tr(L, "bot_off" if self.backend.botEnabled else "bot_on"))
+        self._act_quit.setText(tr(L, "tray_quit"))
+        self.tray.setToolTip(f"{tr(L, 'app_name')} — {self.backend.statusText}")
+
+    def show_window(self):
+        self.window.show()
+        self.window.raise_()
+        self.window.requestActivate()
+
+    def _on_quit(self):
+        self.backend.keep_awake.release()
+
+    def shutdown(self):
+        self.backend.keep_awake.release()
+        for t in list(self.backend._tasks):
+            t.cancel()
+        if self.tray:
+            self.tray.hide()
+        self.repo.con.close()
+        logging.shutdown()
+        sys.stdout.flush()
+        sys.stderr.flush()
+        # Everything is saved by now (SQLite autocommit, Telegram session closed). Skipping Qt's own teardown
+        # avoids a burst of binding errors while the QML engine dies after its context objects.
+        os._exit(0)
+
+    def run(self):
+        with self.loop:
+            self.loop.create_task(self.backend.start())
+            self.loop.run_forever()
+            try:
+                if self.backend.gw:
+                    self.loop.run_until_complete(asyncio.wait_for(self.backend.gw.close(), 5))
+            except Exception:
+                pass
+            self.shutdown()
+
+
+def main(argv=None):
+    App(argv).run()

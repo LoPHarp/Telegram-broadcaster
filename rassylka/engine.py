@@ -1,0 +1,603 @@
+"""Background scheduler (п.6, 8, 9, 10). UI-agnostic; listeners are notified about changes."""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import random
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
+
+from . import errors, summary
+from .content import Content
+from .db import Repo, dt_parse, dt_str, ids_parse, schedule_from_row, t_parse
+from .gateway.base import SAVED, TelegramGateway
+from .posting import check, send_post
+from .schedule import (Schedule, candidate_days, cycle_index, default_schedule, find_free, group_fits, is_free, next_active,
+                       pick_time, plan_group, window_end, window_intervals, window_start)
+
+log = logging.getLogger(__name__)
+
+TICK_SECONDS = 30
+NETWORK_RETRY = timedelta(minutes=5)
+MISSED_GRACE = timedelta(minutes=2)
+SLEEP_DETECT = timedelta(minutes=3)
+MIN_GAP = 1  # below 3 minutes is not advised (the settings warn), but it is the user's choice
+TOO_CLOSE = timedelta(hours=24)
+VIEWS_EVERY = timedelta(minutes=30)
+VIEWS_DAYS = 14
+
+
+class Engine:
+    def __init__(self, repo: Repo, content: Content, gw: TelegramGateway, now=datetime.now,
+                 rng: random.Random | None = None):
+        self.repo = repo
+        self.content = content
+        self.gw = gw
+        self.now = now
+        self.rng = rng or random.Random()
+        self.premium = False
+        self.listeners: list = []
+        self.plan_warning: dict | None = None
+        self._wake = asyncio.Event()
+        self._last_tick: datetime | None = None
+        self._busy = False
+        self._views_at: datetime | None = None
+
+    # ---------- helpers
+    def notify(self, kind: str = "runs"):
+        for cb in list(self.listeners):
+            try:
+                cb(kind)
+            except Exception:  # a broken listener must not stop the scheduler
+                log.exception("listener failed")
+        self._wake.set()
+
+    @property
+    def enabled(self) -> bool:
+        return self.repo.get_bool("bot_enabled")
+
+    def gap(self) -> tuple[int, int]:
+        lo = max(MIN_GAP, self.repo.get_int("gap_min"))
+        hi = max(lo, self.repo.get_int("gap_max"))
+        return lo, hi
+
+    def active_hours(self):
+        """Active hours for times the app picks itself; «all day» (00:00–00:00) when switched off."""
+        if not self.repo.get_bool("active_on"):
+            return t_parse("00:00"), t_parse("00:00")
+        return t_parse(self.repo.get("active_from")), t_parse(self.repo.get("active_to"))
+
+    # ---------- «запретные дни»
+    def blackout(self) -> list[dict]:
+        try:
+            items = json.loads(self.repo.get("blackout") or "[]")
+        except ValueError:
+            return []
+        return [b for b in items if isinstance(b, dict) and b.get("from")]
+
+    def blackout_dates(self) -> frozenset:
+        out = set()
+        for b in self.blackout():
+            try:
+                a = date.fromisoformat(b["from"])
+                z = date.fromisoformat(b.get("to") or b["from"])
+            except ValueError:
+                continue
+            if z < a:
+                a, z = z, a
+            while a <= z and len(out) < 3700:
+                out.add(a)
+                a += timedelta(days=1)
+        return frozenset(out)
+
+    def set_blackout(self, items: list[dict]):
+        self.repo.set("blackout", json.dumps(items, ensure_ascii=False))
+        self.replan()
+
+    def global_schedule(self) -> tuple[int, Schedule]:
+        sid = self.repo.get("global_schedule_id")
+        row = self.repo.schedule_row(int(sid)) if sid else None
+        if not row:
+            s = default_schedule(self.now().date())
+            sid = self.repo.save_schedule(None, s)
+            self.repo.set("global_schedule_id", sid)
+        else:
+            sid, s = row.id, schedule_from_row(row)
+        s.skip_dates = self.blackout_dates()
+        s.active = self._active_for_schedule()
+        return sid, s
+
+    def _active_for_schedule(self):
+        return self.active_hours() if self.repo.get_bool("active_on") else None
+
+    # ---------- own or common schedule, chat by chat
+    def has_own_schedule(self, ch) -> bool:
+        return bool(ch.schedule_id) and self.repo.schedule_row(ch.schedule_id) is not None
+
+    def common_channels(self) -> list:
+        """Chats that follow the common schedule."""
+        return [c for c in self.repo.channels() if not self.has_own_schedule(c)]
+
+    def schedule_for(self, ch) -> Schedule:
+        if not self.has_own_schedule(ch):
+            return self.global_schedule()[1]
+        s = schedule_from_row(self.repo.schedule_row(ch.schedule_id))
+        s.skip_dates = self.blackout_dates()
+        s.active = self._active_for_schedule()
+        return s
+
+    def set_own_schedule(self, cid, on: bool):
+        """on: the chat gets its own copy of the common schedule; off: it follows the common one again."""
+        ch = self.repo.channel(cid)
+        if not ch or on == self.has_own_schedule(ch):
+            return
+        if on:
+            _, g = self.global_schedule()
+            self.repo.update_channel(cid, schedule_id=self.repo.save_schedule(None, g.copy()))
+            self.replan([cid])
+        else:
+            old = ch.schedule_id
+            self.repo.update_channel(cid, schedule_id=None)
+            if old:
+                self.repo.ex("DELETE FROM schedule WHERE id=?", old)
+            self.replan([cid])
+
+    def give_own_schedules(self, ids):
+        """New chats start with their own schedule (a copy of the common one) — set up chat by chat."""
+        _, g = self.global_schedule()
+        for cid in ids:
+            ch = self.repo.channel(cid)
+            if ch and not self.has_own_schedule(ch):
+                self.repo.update_channel(cid, schedule_id=self.repo.save_schedule(None, g.copy()))
+
+    def ensure_own_schedules(self):
+        self.give_own_schedules([c.id for c in self.repo.channels()])
+
+    def busy_times(self, exclude_channel=None, exclude_run=None) -> list[datetime]:
+        out = []
+        for r in self.repo.active_runs():
+            if r.channel_id != exclude_channel and r.id != exclude_run:
+                out.append(dt_parse(r.planned_at))
+        since = dt_str(self.now() - timedelta(days=1))
+        for r in self.repo.q("SELECT sent_at FROM run WHERE status='sent' AND sent_at>=?", since):
+            out.append(dt_parse(r.sent_at))
+        return out
+
+    def _ref_time(self, r) -> datetime:
+        return dt_parse(r.original_planned_at or r.planned_at)
+
+    def next_cycle(self, ch, s: Schedule, not_before: datetime) -> int | None:
+        n = max(0, cycle_index(s, not_before.date()))
+        last = self.repo.last_done(ch.id)
+        if last:
+            n = max(n, cycle_index(s, self._ref_time(last).date()) + 1)
+        for _ in range(400):
+            if window_intervals(s, n, not_before):
+                return n
+            n += 1
+        return None
+
+    # ---------- planning
+    def ensure_planned(self, channel_ids=None):
+        now = self.now()
+        not_before = now + timedelta(minutes=2)
+        lo, hi = self.gap()
+        todo = [ch for ch in self.repo.channels()
+                if ch.enabled and not self.repo.active_runs(ch.id)
+                and (channel_ids is None or ch.id in channel_ids)]
+        if not todo:
+            return
+        warning = None
+        common = [ch for ch in todo if not self.has_own_schedule(ch)]
+        own = [ch for ch in todo if self.has_own_schedule(ch)]
+        common_ids = {c.id for c in self.common_channels()}
+        if common:
+            # the common schedule: one base time per cycle, then the chats one after another with a pause
+            _, s = self.global_schedule()
+            groups = defaultdict(list)
+            for ch in common:
+                n = self.next_cycle(ch, s, not_before)
+                if n is not None:
+                    groups[n].append(ch)
+            for n, chs in sorted(groups.items()):
+                self.rng.shuffle(chs)
+                existing = [dt_parse(r.planned_at) for r in self.repo.active_runs()
+                            if r.channel_id in common_ids and cycle_index(s, self._ref_time(r).date()) == n]
+                busy = self.busy_times()
+                if existing:
+                    times, t = [], max(existing)
+                    for _ in chs:
+                        t = t + timedelta(minutes=self.rng.randint(lo, hi))
+                        while not is_free(t, busy + times, lo):
+                            t += timedelta(minutes=1)
+                        times.append(t)
+                    end = window_end(s, n)
+                    fits = not s.random_time or (end is not None and times[-1] <= end)
+                else:
+                    times, fits = plan_group(s, n, self.rng, len(chs), lo, hi, busy, not_before)
+                for ch, t in zip(chs, times or []):
+                    self.repo.add_run(ch.id, t)
+                total = len(chs) + len(existing)
+                if not fits or not group_fits(s, total, lo):
+                    warning = {"code": "window_full", "count": total, "schedule": s}
+        if own:
+            for ch in sorted(own, key=lambda c: c.id):
+                s = self.schedule_for(ch)
+                n = self.next_cycle(ch, s, not_before)
+                if n is None:
+                    continue
+                t, fits = pick_time(s, n, self.rng, self.busy_times(), lo, not_before)
+                if t is None:
+                    continue
+                self.repo.add_run(ch.id, t)
+                if not fits:
+                    count = len([c for c in self.repo.channels() if c.enabled])
+                    warning = {"code": "window_full", "count": count, "schedule": s}
+        if warning or self.plan_warning:
+            self.plan_warning = warning
+        self.notify("runs")
+
+    def replan(self, channel_ids=None):
+        for ch in self.repo.channels():
+            if channel_ids is None or ch.id in channel_ids:
+                self.repo.delete_active_runs(ch.id)
+        self.plan_warning = None
+        self.ensure_planned(channel_ids)
+
+    def set_schedule(self, cid, s: Schedule):
+        """cid=None or a chat on the common schedule → the common schedule (every chat that follows it)."""
+        ch = self.repo.channel(cid) if cid else None
+        if ch is None or not self.has_own_schedule(ch):
+            sid, _ = self.global_schedule()
+            self.repo.save_schedule(sid, s)
+            self.replan([c.id for c in self.common_channels()])
+        else:
+            self.repo.save_schedule(ch.schedule_id, s)
+            self.replan([cid])
+
+    def set_same_for_all(self, on: bool):
+        """Every chat at once: on — all follow the common schedule, off — each gets its own copy."""
+        if on:
+            for ch in self.repo.channels():
+                if self.has_own_schedule(ch):
+                    self.set_own_schedule(ch.id, False)
+        else:
+            self.ensure_own_schedules()
+        self.replan()
+
+    def _reroll_schedule(self, s: Schedule, n: int, runs, part: str) -> Schedule | None:
+        """The schedule to draw from: «time» — same day, new time; «day» — same time, another day; None → nothing to change."""
+        if part == "all" or not runs:
+            return s
+        first = min(self._ref_time(r) for r in runs)
+        days = candidate_days(s, n)
+        s2 = s.copy()
+        s2.per_day_time = False
+        if part == "time":
+            if not s.random_time:
+                return None
+            s2.skip_dates = frozenset(s.skip_dates) | {d for d in days if d != first.date()}
+            return s2
+        others = [d for d in days if d != first.date()]
+        if not others:
+            return None
+        s2.time_mode, s2.time_fixed = "fixed", first.time().replace(second=0, microsecond=0)
+        s2.skip_dates = frozenset(s.skip_dates) | {first.date()}
+        s2.nearest = False
+        return s2
+
+    def reroll(self, cid=None, part: str = "all"):
+        """«Перебросить»: a new random day/time inside the window of the current cycle.
+        part: «all», «time» (same day) or «day» (same time of day).
+        cid=None or a chat on the common schedule → every chat of the common schedule."""
+        ch0 = self.repo.channel(cid) if cid else None
+        same = ch0 is None or not self.has_own_schedule(ch0)
+        targets = [c for c in self.repo.channels() if c.enabled
+                   and ((same and not self.has_own_schedule(c)) or (not same and c.id == cid))]
+        now = self.now()
+        not_before = now + timedelta(minutes=2)
+        lo, hi = self.gap()
+        for ch in targets:
+            s = self.schedule_for(ch)
+            if part == "all" and not s.can_reroll():
+                return
+        if same:
+            _, s = self.global_schedule()
+            by_cycle = defaultdict(list)
+            old = defaultdict(list)
+            for ch in targets:
+                runs = self.repo.active_runs(ch.id)
+                n = cycle_index(s, self._ref_time(runs[0]).date()) if runs else self.next_cycle(ch, s, not_before)
+                if n is not None:
+                    by_cycle[n].append(ch)
+                    old[n] += runs
+            for n0, chs in by_cycle.items():
+                n, s2 = n0, self._reroll_schedule(s, n0, old[n0], part)
+                if s2 is None or not window_intervals(s2, n, not_before):
+                    if part != "all":
+                        continue
+                    n, s2 = self.next_cycle(chs[0], s, not_before), s
+                for r in old[n0]:
+                    self.repo.ex("DELETE FROM run WHERE id=?", r.id)
+                self.rng.shuffle(chs)
+                times, _ = plan_group(s2, n, self.rng, len(chs), lo, hi, self.busy_times(), not_before)
+                for ch, t in zip(chs, times or []):
+                    self.repo.add_run(ch.id, t)
+        else:
+            for ch in targets:
+                s = self.schedule_for(ch)
+                runs = self.repo.active_runs(ch.id)
+                n = cycle_index(s, self._ref_time(runs[0]).date()) if runs else None
+                if n is None or not window_intervals(s, n, not_before):
+                    if part != "all" and runs:
+                        continue
+                    n = self.next_cycle(ch, s, not_before)
+                s2 = self._reroll_schedule(s, n, runs, part)
+                if s2 is None or not window_intervals(s2, n, not_before):
+                    continue
+                for r in runs:
+                    self.repo.ex("DELETE FROM run WHERE id=?", r.id)
+                t, _ = pick_time(s2, n, self.rng, self.busy_times(exclude_channel=ch.id), lo, not_before)
+                if t:
+                    self.repo.add_run(ch.id, t)
+        self.notify("runs")
+
+    def random_range(self, cid=None):
+        """Dice by the time range: a new range of the same length somewhere inside active hours."""
+        ch = self.repo.channel(cid) if cid else None
+        own = ch is not None and self.has_own_schedule(ch)
+        s = self.schedule_for(ch) if own else self.global_schedule()[1]
+        if s.time_mode != "random_range":
+            return
+        a_from, a_to = self.active_hours()
+        lo_m = a_from.hour * 60 + a_from.minute if a_from < a_to else 8 * 60
+        hi_m = a_to.hour * 60 + a_to.minute if a_from < a_to else 21 * 60
+        width = max(30, abs((s.time_to.hour * 60 + s.time_to.minute) - (s.time_from.hour * 60 + s.time_from.minute)))
+        width = min(width, hi_m - lo_m)
+        start = lo_m + self.rng.randint(0, max(0, (hi_m - lo_m - width) // 15)) * 15
+        s = s.copy()
+        s.time_from = time(start // 60, start % 60)
+        end = start + width
+        s.time_to = time(min(23, end // 60), end % 60 if end // 60 <= 23 else 59)
+        self.set_schedule(cid if own else None, s)
+
+    def set_channel_enabled(self, cid, on: bool):
+        self.repo.update_channel(cid, enabled=int(on))
+        if on:
+            # switched on by hand: forget the automatic switch-off and the error streak
+            self.repo.update_channel(cid, disabled_reason=None, disabled_at=None, fail_streak=0)
+            self.ensure_planned([cid])
+        else:
+            self.repo.delete_active_runs(cid)
+        self.notify("channels")
+
+    def set_bot_enabled(self, on: bool):
+        was = self.enabled
+        self.repo.set("bot_enabled", on)
+        if on and not was:
+            self.handle_missed()
+            self.ensure_planned()
+        self.notify("settings")
+
+    # ---------- missed publications (п.10)
+    def handle_missed(self, now: datetime | None = None):
+        now = now or self.now()
+        missed = [r for r in self.repo.active_runs() if dt_parse(r.planned_at) < now - MISSED_GRACE]
+        if not missed:
+            return
+        policy = self.repo.get("missed_policy")
+        skip = self.blackout_dates()
+        a_from, a_to = self.active_hours()
+        lo, hi = self.gap()
+        missed_ids = {r.id for r in missed}
+        busy = [dt_parse(r.planned_at) for r in self.repo.active_runs() if r.id not in missed_ids]
+        cursor = now
+        for r in sorted(missed, key=lambda r: r.planned_at):
+            ch = self.repo.channel(r.channel_id)
+            s = self.schedule_for(ch)
+            orig = self._ref_time(r)
+            if policy == "skip":
+                self.repo.update_run(r.id, status="skipped", note="missed", original_planned_at=orig)
+                continue
+            if policy == "asap":
+                t = find_free(next_active(cursor, a_from, a_to), busy, lo, a_from, a_to, skip_dates=skip)
+                if t:
+                    cursor = t + timedelta(minutes=self.rng.randint(lo, hi))
+            else:
+                same = [dt_parse(x.sent_at) for x in self.repo.runs(ch.id, ("sent",)) if x.sent_at]
+                same += [dt_parse(x.planned_at) for x in self.repo.active_runs(ch.id) if x.id != r.id]
+                t = find_free(now + timedelta(minutes=1), busy, lo, a_from, a_to, same,
+                              float(self.repo.get("missed_min_distance_h") or 2), skip_dates=skip)
+            n0 = cycle_index(s, orig.date())
+            nxt = next((w for w in (window_start(s, n0 + k) for k in range(1, 400)) if w is not None), None)
+            if t is None or (nxt is not None and nxt - t < TOO_CLOSE):
+                self.repo.update_run(r.id, status="skipped", note="missed_too_close", original_planned_at=orig)
+                continue
+            busy.append(t)
+            self.repo.update_run(r.id, planned_at=t, status="rescheduled", original_planned_at=orig, note="missed")
+        self.ensure_planned()
+        self.notify("runs")
+
+    # ---------- sending (п.8, 9)
+    def _next_allowed(self) -> datetime | None:
+        return dt_parse(self.repo.get("next_send_allowed") or None)
+
+    def _pause_after_send(self, now):
+        lo, hi = self.gap()
+        self.repo.set("next_send_allowed", dt_str(now + timedelta(seconds=self.rng.uniform(lo * 60, hi * 60))))
+
+    def due_runs(self, now=None):
+        now = now or self.now()
+        return [r for r in self.repo.active_runs() if dt_parse(r.planned_at) <= now]
+
+    async def tick(self) -> int | None:
+        """Sends at most one due publication. Returns run id or None."""
+        if not self.enabled or self._busy:
+            return None
+        now = self.now()
+        nxt = self._next_allowed()
+        if nxt and now < nxt:
+            return None
+        due = self.due_runs(now)
+        if not due:
+            return None
+        run = due[0]
+        await self.send_run(run)
+        return run.id
+
+    async def send_run(self, run):
+        self._busy = True
+        ch = self.repo.channel(run.channel_id)
+        now = self.now()
+        orig = run.original_planned_at
+        try:
+            post, variant = self.content.post_for_send(ch.id, self.rng)
+            n, lim, ok = check(post, self.premium)
+            if not ok:
+                raise errors.TooLong(f"{n}/{lim}")
+            note = None
+            if self.content.detailed and ch.delete_previous:
+                prev = self.repo.last_sent(ch.id)
+                if prev:
+                    try:
+                        await self.gw.delete_messages(ch.tg_peer_id, ids_parse(prev.tg_message_ids))
+                    except Exception:
+                        note = "delete_failed"
+            ids = await send_post(self.gw, ch.tg_peer_id, post, self.premium)
+            link = self.gw.message_link(ch.tg_peer_id, ids[0], ch.username) if ids else None
+            self.repo.update_run(run.id, status="sent", sent_at=self.now(), tg_message_ids=ids, note=note,
+                                 error=None, link=link, variant=variant)
+            self.repo.update_channel(ch.id, last_status="ok", last_error=None, last_variant=variant, fail_streak=0)
+            self._pause_after_send(self.now())
+            self.ensure_planned([ch.id])
+        except errors.FloodWait as e:
+            t = now + timedelta(seconds=max(1, e.seconds))
+            self.repo.set("next_send_allowed", dt_str(t))
+            self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
+                                 note="flood_wait", error_arg=max(1, round(e.seconds / 60)))
+        except errors.SlowMode as e:
+            lo, _ = self.gap()
+            t = find_free(now + timedelta(seconds=max(1, e.seconds) + 30),
+                          self.busy_times(exclude_run=run.id), lo) or now + timedelta(seconds=e.seconds + 60)
+            self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
+                                 note="slow_mode", error_arg=max(1, round(e.seconds / 60)))
+        except errors.NetworkError:
+            s = self.schedule_for(ch)
+            ref = self._ref_time(run)
+            a_from, a_to = self.active_hours()
+            day_end = datetime.combine(ref.date(), a_to) if a_to > a_from else ref.replace(hour=23, minute=59)
+            deadline = max(window_end(s, cycle_index(s, ref.date())) or ref, day_end)
+            if now + NETWORK_RETRY <= deadline:
+                self.repo.update_run(run.id, planned_at=now + NETWORK_RETRY, status="rescheduled",
+                                     original_planned_at=orig or run.planned_at, note="network_retry")
+            else:
+                self._fail(run, ch, "network")
+        except errors.SendError as e:
+            self._fail(run, ch, e.code, detail=str(e)[:300])
+            self._pause_after_send(self.now())
+        except Exception as e:  # unknown failure of one chat must not stop the others
+            log.exception("send failed")
+            self._fail(run, ch, "unknown", str(e)[:300], detail=f"{type(e).__name__}: {e}"[:300])
+            self._pause_after_send(self.now())
+        finally:
+            self._busy = False
+            self.notify("runs")
+            self.notify("channels")
+
+    def _fail(self, run, ch, code, note=None, detail=None):
+        self.repo.update_run(run.id, status="error", error=code, note=note, sent_at=None, error_detail=detail)
+        streak = (ch.fail_streak or 0) + 1 if code in summary.BLOCKING else 0
+        self.repo.update_channel(ch.id, last_status="error", last_error=code, fail_streak=streak)
+        if streak >= summary.AUTO_DISABLE_AFTER and self.repo.get_bool("auto_disable"):
+            self.auto_disable(ch.id, code)
+        else:
+            self.ensure_planned([ch.id])
+
+    def auto_disable(self, cid, code):
+        """The chat keeps refusing the same way: stop wasting attempts on it until the user switches it on again."""
+        self.repo.update_channel(cid, enabled=0, disabled_reason=code, disabled_at=dt_str(self.now()))
+        self.repo.delete_active_runs(cid)
+        log.info("channel %s switched off automatically: %s", cid, code)
+        self.notify("auto_disabled")
+
+    async def send_test(self, cid, variant: int | None = None):
+        post, _ = self.content.post_for_send(cid, self.rng, variant)
+        return await send_post(self.gw, SAVED, post, self.premium)
+
+    # ---------- daily summary to «Избранное»
+    async def maybe_send_summary(self):
+        now = self.now()
+        if not summary.due(self.repo, now):
+            return False
+        last = dt_parse(self.repo.get("summary_last") or None)
+        since = max(last, summary.window_start(now)) if last else summary.window_start(now)
+        text = summary.build(self.repo, since, now)
+        self.repo.set("summary_last", dt_str(now))
+        if text:
+            try:
+                await self.gw.send_text(SAVED, text)
+            except Exception:
+                log.exception("summary not sent")
+                return False
+        return bool(text)
+
+    # ---------- views of recent posts (channels only: Telegram does not count views in groups)
+    async def refresh_views(self, force=False):
+        now = self.now()
+        if not force and self._views_at and now - self._views_at < VIEWS_EVERY:
+            return 0
+        self._views_at = now
+        since = dt_str(now - timedelta(days=VIEWS_DAYS))
+        n = 0
+        chans = {c.id: c for c in self.repo.channels()}
+        for r in self.repo.q("SELECT * FROM run WHERE status='sent' AND tg_message_ids IS NOT NULL AND sent_at>=?",
+                             since):
+            ch = chans.get(r.channel_id)
+            ids = ids_parse(r.tg_message_ids)
+            if not ch or ch.kind != "channel" or not ids:
+                continue
+            try:
+                got = await self.gw.get_views(ch.tg_peer_id, ids[:1])
+            except Exception:
+                log.info("views for %s not loaded", ch.id)
+                continue
+            v = got.get(ids[0])
+            if v is not None:
+                self.repo.update_run(r.id, views=v, views_at=now)
+                n += 1
+        if n:
+            self.notify("views")
+        return n
+
+    # ---------- loop
+    def next_publication(self):
+        runs = self.repo.active_runs()
+        return runs[0] if runs else None
+
+    async def run_forever(self):
+        if self.enabled:
+            self.handle_missed()
+        self.ensure_planned()
+        while True:
+            now = self.now()
+            if self._last_tick and now - self._last_tick > SLEEP_DETECT and self.enabled:
+                self.handle_missed(now)  # the computer was asleep
+            self._last_tick = now
+            try:
+                if self.enabled:
+                    self.ensure_planned()
+                sent = await self.tick()
+                if not sent:
+                    await self.maybe_send_summary()
+                    await self.refresh_views()
+            except Exception:
+                log.exception("tick failed")
+                sent = None
+            if sent:
+                continue
+            self._wake.clear()
+            try:
+                await asyncio.wait_for(self._wake.wait(), TICK_SECONDS)
+            except asyncio.TimeoutError:
+                pass

@@ -1,0 +1,174 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Dialogs
+
+ApplicationWindow {
+    id: win
+    width: 1440; height: 900
+    minimumWidth: 1280; minimumHeight: 760
+    visible: true
+    title: backend.s.app_name + (backend.demo ? "  —  " + backend.s.demo_badge : "")
+    color: Theme.bg
+    font.family: Theme.font
+    font.pixelSize: Theme.fs
+
+    property string shown: "login"
+    Binding { target: Theme; property: "font"; value: appEnv.fontFamily }
+    Binding { target: Theme; property: "mono"; value: appEnv.monoFamily }
+    Binding { target: Theme; property: "autoSimple"; value: appEnv.autoSimpleAnimations }
+    Binding { target: Theme; property: "shaders"; value: !appEnv.software }
+    Binding { target: Theme; property: "animSetting"; value: backend.settings.animations || "full" }
+    Binding { target: Theme; property: "accent"; value: backend.settings.accent || "#5A6B7D" }
+    Binding { target: Theme; property: "strings"; value: backend.s }
+    Binding { target: Theme; property: "zoom"; value: backend.zoom }
+    property bool splashDone: false
+    property bool shattering: false
+    property bool trayHintShown: false
+
+    // every command of menus, toolbar, palette and shortcuts goes through here
+    QtObject {
+        id: act
+        readonly property bool canRevert: mainScreen.editor.canRevert
+        function addChannels() { addDlg.open() }
+        function revertGeneral() {
+            confirm.ask(backend.s.apply_general_confirm, backend.s.revert_general, function () { backend.applyGeneral() })
+        }
+        function applyAll() {
+            var info = backend.ownInfo()
+            if (info.count === 0) confirm.ask(backend.s.apply_all_none, "", null, { info: true })
+            else confirm.ask(Theme.tr("apply_all_confirm", [info.count, info.names]), backend.s.apply_all,
+                             function (t, a) { backend.applyAll(t, a) }, { checks: true })
+        }
+        function removeChannel(cid, title) {
+            confirm.ask(Theme.tr("ch_remove_confirm", [title]), backend.s.ch_remove, function () { backend.removeChannel(cid) }, { danger: true })
+        }
+        function reroll() { mainScreen.reroll() }
+        function removeVariant(i) {
+            confirm.ask(Theme.tr("variant_remove_confirm", [i + 1]), backend.s.variant_remove,
+                        function () { backend.removeVariant(i) }, { danger: true })
+        }
+        function exportSettings() { exportDlg.open() }
+        function warn(text) { confirm.ask(text, "", null, { info: true, danger: true }) }
+        function importSettings() { importDlg.open() }
+        function showNotices() {
+            if (backend.notices.length > 0 && win.shown === "main" && !win.shattering && !noticeDlg.opened) noticeDlg.open()
+        }
+        function format(k) { mainScreen.format(k) }
+        function logout() {
+            confirm.ask(backend.s.logout_confirm, backend.s.logout, function () { backend.logout() }, { danger: true })
+        }
+        function toTray() { win.hide(); if (!win.trayHintShown) { win.trayHintShown = true; backend.trayMessage(backend.s.tray_running) } }
+        function palette() { palette.open() }
+        function howItWorks() {
+            confirm.ask(backend.s.tray_hint_i + "\n\n" + Theme.tr("same_for_all_i", [backend.settings.gapMin, backend.settings.gapMax]),
+                        "", null, { info: true })
+        }
+        function about() { confirm.ask(Theme.tr("about_text", [Qt.application.version || "1.0"]), "", null, { info: true }) }
+    }
+
+    Connections {
+        target: backend
+        function onScreenChanged() { if (!win.shattering) { win.shown = backend.screen; Qt.callLater(act.showNotices) } }
+        function onLoginDone(animated) {
+            if (animated && Theme.fx) {
+                win.shattering = true
+                loginHost.skipAnim = true
+                mainHost.skipAnim = true
+                win.shown = "login"
+                mainHost.forceVisible = true
+                Qt.callLater(function () { shatter.run(login.card, mainScreen) })
+            } else win.shown = backend.screen
+        }
+        function onToast(text, kind) { toast.show(text, kind) }
+        function onNoticesChanged() { Qt.callLater(act.showNotices) }
+    }
+    Component.onCompleted: { shown = backend.screen; splash.start() }
+
+    onClosing: (close) => {
+        if (appEnv.trayAvailable) {
+            close.accepted = false
+            act.toTray()
+        } else backend.quit()
+    }
+
+    // everything is drawn at Theme.zoom (Ctrl+wheel): the layout gets the window size divided by the zoom
+    Item {
+        id: zoomRoot
+        width: win.width / Theme.zoom; height: win.height / Theme.zoom
+        scale: Theme.zoom; transformOrigin: Item.TopLeft
+    Item {
+        id: screens
+        anchors.fill: parent
+        ScreenHost {
+            id: mainHost
+            anchors.fill: parent
+            active: win.shown === "main"
+            MainScreen { id: mainScreen; anchors.fill: parent; act: act }
+        }
+        ScreenHost {
+            id: loginHost
+            anchors.fill: parent
+            active: win.shown === "login"
+            z: 2
+            Rectangle { anchors.fill: parent; color: Theme.bg }
+            LoginScreen { id: login; anchors.fill: parent
+                          onForgetRequested: confirm.ask(backend.s.sess_forgot_confirm, backend.s.sess_forgot_btn,
+                                                         function () { backend.forgetSession() }, { danger: true }) }
+        }
+    }
+
+    Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl+Shift+="]; onActivated: backend.zoomStep(1) }
+    Shortcut { sequences: [StandardKey.ZoomOut, "Ctrl+-"]; onActivated: backend.zoomStep(-1) }
+    Shortcut { sequence: "Ctrl+0"; onActivated: backend.zoomReset() }
+    Shortcut { sequence: "Ctrl+K"; enabled: win.shown === "main"; onActivated: palette.open() }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: backend.quit() }
+    Shortcut { sequence: "Ctrl+B"; enabled: win.shown === "main"; onActivated: act.format("bold") }
+    Shortcut { sequence: "Ctrl+I"; enabled: win.shown === "main"; onActivated: act.format("italic") }
+
+    AddChannelsDialog { id: addDlg }
+    NoticeDialog { id: noticeDlg }
+    FileDialog {
+        id: exportDlg
+        fileMode: FileDialog.SaveFile
+        nameFilters: ["Rassylka (*.rassylka)"]
+        defaultSuffix: "rassylka"
+        currentFile: "file:///rassylka-" + new Date().toISOString().slice(0, 10) + ".rassylka"
+        onAccepted: backend.exportSettings(selectedFile)
+    }
+    FileDialog {
+        id: importDlg
+        fileMode: FileDialog.OpenFile
+        nameFilters: ["Rassylka (*.rassylka)"]
+        onAccepted: confirm.ask(backend.s.import_confirm, backend.s.import_btn,
+                                function () { backend.importSettings(importDlg.selectedFile) })
+    }
+    ConfirmDialog { id: confirm }
+    CommandPalette {
+        id: palette
+        commands: [
+            { title: backend.s.add_channels, run: act.addChannels },
+            { title: backend.s.test_saved, run: function () { backend.sendTest() }, enabled: !backend.editor.tooLong && !backend.editor.previewEmpty },
+            { title: backend.s.reroll_time, run: act.reroll },
+            { title: backend.s.apply_all_channels, run: act.applyAll, enabled: backend.mode === "detailed" },
+            { title: backend.s.revert_general, run: act.revertGeneral, enabled: act.canRevert },
+            { title: backend.botEnabled ? backend.s.bot_disable : backend.s.bot_enable, run: function () { backend.toggleBot() } },
+            { title: backend.s.big_calendar_title, run: function () { backend.activateTab("calendar") } },
+            { title: backend.s.settings, run: function () { backend.activateTab("settings") } },
+            { title: backend.s.account, run: function () { backend.activateTab("account") } },
+            { title: backend.s.help_how, run: act.howItWorks },
+            { title: backend.s.menu_tray, run: act.toTray, enabled: appEnv.trayAvailable },
+            { title: backend.s.menu_logout, run: act.logout }
+        ]
+    }
+
+    Shatter {
+        id: shatter
+        anchors.fill: parent
+        z: 50
+        onFinished: { win.shown = "main"; mainHost.forceVisible = false; win.shattering = false; Qt.callLater(act.showNotices)
+                     Qt.callLater(function () { loginHost.skipAnim = false; mainHost.skipAnim = false }) }
+    }
+    Toast { id: toast; anchors.horizontalCenter: parent.horizontalCenter; anchors.bottom: parent.bottom; anchors.bottomMargin: 40; z: 60 }
+    Splash { id: splash; anchors.fill: parent; z: 100; visible: !win.splashDone; onFinished: win.splashDone = true }
+    }
+}
