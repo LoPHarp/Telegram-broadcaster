@@ -238,6 +238,11 @@ Rectangle {
                     Btn { icon: "upload"; text: backend.s.backup_import; onClicked: root.importRequested() }
                     Item { Layout.fillWidth: true }
                 }
+                Hint { Layout.topMargin: 8; text: backend.s.backup_auto_i }
+                Row2 {
+                    Btn { icon: "folder"; text: backend.s.backup_auto_open; onClicked: backend.openBackups() }
+                    Item { Layout.fillWidth: true }
+                }
             }
             // system
             ColumnLayout {

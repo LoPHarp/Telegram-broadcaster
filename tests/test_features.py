@@ -600,3 +600,24 @@ def test_backup_keeps_text_links(tmp_path):
     backup.restore(r2, str(tmp_path / "b"), path)
     cid2 = r2.channels()[0].id
     assert c2.text_choice(None, 2) == 0 and c2.text_choice(cid2, 0) == -1 and c2.variants(cid2)[0][1] == "свой"
+
+
+def test_daily_backup_once_a_day_and_only_last_seven(repo, content, tmp_path, make_file):
+    from datetime import date, timedelta
+
+    from rassylka import backup
+    from tests.conftest import add_channels
+    folder = str(tmp_path / "backups")
+    assert backup.auto_backup(repo, folder, date(2026, 12, 1)) is None  # nothing set up yet
+    add_channels(repo, 2)
+    content.set_global_text("Продам кафе")
+    content.add_file(None, make_file("cafe.jpg"))
+    first = backup.auto_backup(repo, folder, date(2026, 12, 1))
+    assert first and backup.auto_backup(repo, folder, date(2026, 12, 1)) is None  # today's copy exists
+    for i in range(1, 10):
+        backup.auto_backup(repo, folder, date(2026, 12, 1) + timedelta(days=i))
+    files = sorted(os.listdir(folder))
+    assert len(files) == 7 and files[-1] == "rassylka-2026-12-10.rassylka" and not any(".part" in f for f in files)
+    data, z = backup.load(os.path.join(folder, files[-1]))  # a copy that can be loaded back
+    assert len(data["channels"]) == 2
+    z.close()

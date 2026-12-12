@@ -228,6 +228,26 @@ class Backend(QObject):
         self.refresh_journal()
         self.refresh_status()
         self.refresh_channels()
+        self.daily_backup()
+
+    @property
+    def backups_dir(self) -> str:
+        return os.path.join(self.data_dir, "backups")
+
+    def daily_backup(self):
+        """A copy of the set-up (chats, texts, pictures, schedules) once a day, the last 7 kept."""
+        from .. import backup
+        try:
+            path = backup.auto_backup(self.repo, self.backups_dir, self.engine.now().date())
+            if path:
+                log.info("daily backup: %s", path)
+        except Exception:  # noqa: BLE001 — a full disk must not break the app
+            log.exception("daily backup failed")
+
+    @Slot()
+    def openBackups(self):
+        os.makedirs(self.backups_dir, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(self.backups_dir))
 
     # ------------------------------------------------------------------ language & strings
     @Property(str, notify=langChanged)

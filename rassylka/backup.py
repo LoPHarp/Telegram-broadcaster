@@ -169,3 +169,23 @@ def restore(repo: Repo, files_dir: str, path: str):
                 os.remove(p)
             except OSError:
                 pass
+
+
+AUTO_KEEP = 7  # daily copies kept in the «backups» folder
+
+
+def auto_backup(repo: Repo, folder: str, day, keep: int = AUTO_KEEP) -> str | None:
+    """Once a day, a copy into `folder` (rassylka-YYYY-MM-DD.rassylka); only the newest `keep` stay.
+    Returns the new file or None when today's copy exists or there is nothing to save yet."""
+    path = os.path.join(folder, f"rassylka-{day.isoformat()}.rassylka")
+    if os.path.exists(path) or not repo.channels():
+        return None
+    os.makedirs(folder, exist_ok=True)
+    export(repo, path)  # written to a .part file first: a half-written copy never looks like a good one
+    copies = sorted(f for f in os.listdir(folder) if f.startswith("rassylka-") and f.endswith(".rassylka"))
+    for f in copies[:-keep]:
+        try:
+            os.remove(os.path.join(folder, f))
+        except OSError:
+            pass
+    return path
