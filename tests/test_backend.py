@@ -1,0 +1,82 @@
+"""The QML bridge (ui/backend.py) without a window: login flow, connection retries, account problems."""
+import asyncio
+import json
+import os
+import random
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from rassylka.content import Content  # noqa: E402
+from rassylka.db import Repo  # noqa: E402
+from rassylka.engine import Engine  # noqa: E402
+from rassylka.gateway.fake import FakeGateway  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    from PySide6.QtGui import QGuiApplication
+    return QGuiApplication.instance() or QGuiApplication([])
+
+
+@pytest.fixture
+def bk(qapp, tmp_path):
+    from rassylka.ui.backend import Backend
+    repo = Repo(":memory:")
+    content = Content(repo, str(tmp_path / "files"))
+    gw = FakeGateway(authorized=True, login_delay=0)
+    engine = Engine(repo, content, gw, rng=random.Random(1))
+    b = Backend(repo, content, engine, gw, str(tmp_path), demo=True)
+    yield b
+    for t in list(b._tasks):
+        t.cancel()
+
+
+def test_startup_without_network_keeps_trying(bk):
+    bk.gw.connect_failures = 2
+
+    async def go():
+        t = asyncio.ensure_future(bk._connect_with_retry())
+        await asyncio.sleep(0.05)
+        assert bk.loginState == "offline" and bk.loginRetryAt > 0 and bk.loginError
+        bk.retryConnect()  # «Повторить сейчас»
+        await asyncio.sleep(0.05)
+        bk.retryConnect()
+        return await asyncio.wait_for(t, 2)
+
+    assert asyncio.run(go()) is True
+    assert bk.gw.connects == 3 and bk.loginRetryAt == 0
+
+
+def test_spam_limit_alert_is_shown_once(bk):
+    bk.repo.set("account_alert", json.dumps({"code": "spam_limited", "at": "2026-12-12T10:00:00",
+                                             "detail": "PEER_FLOOD", "chat": "Чат"}))
+    a = bk.accountAlert
+    assert a["show"] and "Чат" in a["intro"] and a["tech"] == "PEER_FLOOD" and a["what"]
+    bk.ackAccountAlert()
+    assert not bk.accountAlert["show"]
+
+
+def test_lost_login_goes_back_to_qr_and_resumes(bk):
+    bk.gw.login_delay = 0.05
+
+    async def go():
+        await bk._logged_in(animated=False)
+        assert bk.screen == "main"
+        bk.engine.halted = "auth_lost"
+        bk.repo.set("account_alert", json.dumps({"code": "auth_lost", "at": "2026-12-12T10:00:00", "detail": "x",
+                                                 "chat": "Чат"}))
+        bk._on_account_problem()
+        await asyncio.sleep(0.01)
+        assert bk.screen == "login" and bk.loginNotice  # the explanation is on the login screen
+        assert not bk.accountAlert["show"]  # no extra dialog for this one: the login screen says it all
+        for _ in range(100):
+            await asyncio.sleep(0.02)
+            if bk.screen == "main":
+                break
+        assert bk.screen == "main" and bk.loginNotice == ""
+        await asyncio.sleep(0.05)
+        assert bk.engine.halted is None  # the engine was started again after the login
+
+    asyncio.run(go())

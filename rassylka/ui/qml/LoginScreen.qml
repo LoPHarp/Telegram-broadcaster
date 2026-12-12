@@ -24,7 +24,8 @@ Item {
                 spacing: 10
                 Rectangle { width: 22; height: 22; radius: Theme.radius; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter
                             Icon { anchors.centerIn: parent; name: "megaphone"; size: 13; stroke: 2.6; color: "white" } }
-                Text { text: backend.loginState === "locked" ? backend.s.sess_unlock_title : backend.s.login_title
+                Text { text: backend.loginState === "locked" ? backend.s.sess_unlock_title
+                             : backend.loginState === "offline" ? backend.s.login_offline_title : backend.s.login_title
                        color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; font.family: Theme.font
                        anchors.verticalCenter: parent.verticalCenter }
             }
@@ -98,6 +99,27 @@ Item {
                         onAccepted: backend.submitPassword(text) }
                 Text { visible: backend.loginError !== ""; text: backend.loginError; color: Theme.errorText; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
                 Btn { width: parent.width; kind: "primary"; text: backend.s.login_password_btn; onClicked: backend.submitPassword(pw.text) }
+            }
+            // no network at startup: the app keeps trying by itself
+            Column {
+                id: offline
+                visible: backend.loginState === "offline"
+                width: parent.width; spacing: 10
+                property int secsLeft: 0
+                function tick() { offline.secsLeft = Math.max(0, Math.ceil((backend.loginRetryAt - Date.now()) / 1000)) }
+                Timer { interval: 500; repeat: true; triggeredOnStart: true; running: offline.visible; onTriggered: offline.tick() }
+                Text { width: parent.width; wrapMode: Text.WordWrap; text: backend.s.login_offline; color: Theme.text
+                       font.pixelSize: Theme.fs; font.family: Theme.font; lineHeight: 1.15 }
+                Row {
+                    spacing: 8
+                    BusyIndicator { width: 18; height: 18; running: offline.visible; anchors.verticalCenter: parent.verticalCenter }
+                    Text { text: Theme.tr("login_retry_in", [offline.secsLeft]); color: Theme.text2; font.pixelSize: Theme.fsSmall
+                           font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Btn { width: parent.width; kind: "primary"; icon: "refresh"; text: backend.s.login_retry_now
+                      onClicked: backend.retryConnect() }
+                Text { width: parent.width; wrapMode: Text.WrapAnywhere; text: backend.loginError; color: Theme.text3
+                       font.pixelSize: Theme.fsSmall; font.family: Theme.mono }
             }
             Text {
                 visible: backend.loginState === "error" || backend.loginState === "noapi"

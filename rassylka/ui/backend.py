@@ -31,6 +31,9 @@ AVATAR_TTL = 24 * 3600
 LAYOUT_DEFAULTS = {"channelsW": 250, "propsW": 280, "journalH": 200, "previewW": 330,
                    "channelsOn": True, "propsOn": True, "journalOn": True}
 TOOL_TABS = ("settings", "account", "calendar")
+# seconds between connection attempts while Telegram is unreachable at startup (Windows autostart often runs
+# before the network is up): quick at first, then once a minute
+RETRY_STEPS = (10, 20, 30, 60)
 
 
 def initials(title: str) -> str:
@@ -132,6 +135,8 @@ class Backend(QObject):
         self._login_error = ""
         self._login_notice = ""  # why the login screen is back (the login was reset, the account was blocked)
         self._relogin_task = None
+        self._retry_at = 0.0  # unix time of the next connection attempt (no network at startup)
+        self._retry_now: asyncio.Event | None = None
         self._qr_url = ""
         self._qr_seq = 0
         self._password_future: asyncio.Future | None = None
@@ -362,16 +367,46 @@ class Backend(QObject):
         if self.gw is None and self.store and self.store.protected():
             if not await self._unlock():
                 return
-        try:
-            await self.gw.connect()
-            if await self.gw.is_authorized():
-                await self._logged_in(animated=False)
-                return
-        except Exception as e:
-            self._set_login("error", str(e))
+        authorized = await self._connect_with_retry()
+        if authorized:
+            await self._logged_in(animated=False)
             return
         self.set_screen("login")
         await self._qr_loop()
+
+    async def _connect_with_retry(self) -> bool:
+        """Connects to Telegram; without a network it keeps trying (10 s, 20 s, 30 s, then every minute) instead of
+        stopping on an error screen until someone restarts the app. Returns «already logged in»."""
+        attempt = 0
+        while True:
+            try:
+                await self.gw.connect()
+                ok = await self.gw.is_authorized()
+                self._retry_at = 0.0
+                return ok
+            except Exception as e:
+                wait = RETRY_STEPS[min(attempt, len(RETRY_STEPS) - 1)]
+                attempt += 1
+                log.warning("no connection to Telegram (attempt %d, next in %d s): %s", attempt, wait, e)
+                self._retry_at = _time.time() + wait
+                self._set_login("offline", str(e) or type(e).__name__)
+                self._retry_now = asyncio.Event()
+                try:
+                    await asyncio.wait_for(self._retry_now.wait(), wait)
+                except asyncio.TimeoutError:
+                    pass
+                self._set_login("connecting")
+
+    @Slot()
+    def retryConnect(self):
+        """«Повторить сейчас» on the «no connection» screen."""
+        if self._retry_now is not None:
+            self._retry_now.set()
+
+    @Property(float, notify=loginChanged)
+    def loginRetryAt(self):
+        """Unix time (ms) of the next connection attempt; 0 — none planned."""
+        return self._retry_at * 1000.0
 
     def _set_login(self, state, err=""):
         self._login_state, self._login_error = state, err
@@ -768,7 +803,8 @@ class Backend(QObject):
         lo, hi = self.engine.gap()
         a_from, a_to = self.engine.active_hours()
         bar.update({
-            "connected": not any(r.note == "network_retry" for r in self.repo.active_runs()),
+            "connected": bool(self.gw and self.gw.is_connected())
+                         and not any(r.note == "network_retry" for r in self.repo.active_runs()),
             "gap": self.t("bar_gap", lo, hi), "active": self.t("bar_active", t_str(a_from), t_str(a_to)) if self.repo.get_bool("active_on")
             else self.t("bar_active_off"),
             "awake": self.keep_awake.active,
