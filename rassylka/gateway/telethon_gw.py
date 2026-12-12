@@ -14,6 +14,7 @@ from telethon.sessions import SQLiteSession, StringSession
 from telethon.tl.types import Channel, Chat, User
 
 from .. import errors
+from ..textfmt import to_tg_html
 from .base import Dialog, MediaFile, Me, QrToken, TelegramGateway
 
 log = logging.getLogger(__name__)
@@ -226,7 +227,7 @@ class TelethonGateway(TelegramGateway):
         docs = all(f.kind == "document" for f in files)
         paths = [f.path for f in files]
         res = await self.client.send_file(
-            peer, paths if len(paths) > 1 else paths[0], caption=caption or "", parse_mode="md",
+            peer, paths if len(paths) > 1 else paths[0], caption=to_tg_html(caption or ""), parse_mode="html",
             force_document=docs, supports_streaming=True)
         msgs = res if isinstance(res, list) else [res]
         return [m.id for m in msgs]
@@ -234,7 +235,8 @@ class TelethonGateway(TelegramGateway):
     @_mapped
     async def send_text(self, peer_id, text, reply_to=None):
         peer = await self._peer(peer_id)
-        m = await self.client.send_message(peer, text, reply_to=reply_to, parse_mode="md", link_preview=True)
+        m = await self.client.send_message(peer, to_tg_html(text), reply_to=reply_to, parse_mode="html",
+                                           link_preview=True)
         return m.id
 
     async def delete_messages(self, peer_id, ids):

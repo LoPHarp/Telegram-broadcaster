@@ -76,3 +76,22 @@ def test_markup_not_counted_and_emoji_utf16():
     assert "<b>a</b>" in to_html("**a**") and "<i>b</i>" in to_html("__b__")
     assert 'href="https://t.me"' in to_html("[x](https://t.me)")
     assert "&lt;script&gt;" in to_html("<script>")
+
+
+@pytest.mark.parametrize("text", [
+    "**Продам** __кафе__ [сайт](https://t.me/x?a=1&b=2)",
+    "Цена `договорная` ~~была 100~~, 5 < 7 & ok",  # Telethon's markdown would have made code and strike here
+    "строка 1\n\nстрока 2 **жирно __и курсив__**",
+    "a_b_c 2*3*4 ```не код```",
+])
+def test_sent_text_is_exactly_the_preview(text):
+    """What Telegram gets (Telethon's HTML parser on our HTML) = the preview's visible text and formatting."""
+    from telethon.extensions import html as tl_html
+    from telethon.tl.types import MessageEntityBold, MessageEntityItalic, MessageEntityTextUrl
+    from rassylka.textfmt import to_plain, to_tg_html
+    plain, entities = tl_html.parse(to_tg_html(text))
+    assert plain == to_plain(text).strip()
+    kinds = {type(e) for e in entities}
+    assert kinds <= {MessageEntityBold, MessageEntityItalic, MessageEntityTextUrl}
+    assert (MessageEntityBold in kinds) == ("**" in text)
+    assert (MessageEntityTextUrl in kinds) == ("](" in text)
