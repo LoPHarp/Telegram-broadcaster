@@ -145,6 +145,32 @@ def test_second_copy_hands_over_to_the_first(qapp, tmp_path):
     assert key_for(str(tmp_path / "demo")) != key  # the demo never blocks the real app
 
 
+def test_two_copies_starting_at_once_still_give_one(qapp, tmp_path):
+    """Both start before either listens on the socket (autostart and a double click at the same moment):
+    the lock file decides."""
+    from rassylka.single import SingleInstance, key_for
+    lock = str(tmp_path / "rassylka.lock")
+    first = SingleInstance(key_for(str(tmp_path)), lock)
+    assert first.primary
+    first.server.close()  # as if it had not started listening yet
+    second = SingleInstance(key_for(str(tmp_path)) + "-x", lock)
+    assert not second.primary
+    first.close()
+    third = SingleInstance(key_for(str(tmp_path)), lock)  # the first quit: its lock is free again
+    assert third.primary
+    third.close()
+
+
+def test_lock_of_a_crashed_copy_does_not_block(qapp, tmp_path):
+    import socket
+    from rassylka.single import SingleInstance, key_for
+    lock = tmp_path / "rassylka.lock"
+    lock.write_text(f"999999\nrassylka\n{socket.gethostname()}\n")  # a process id that is not running
+    s = SingleInstance(key_for(str(tmp_path)), str(lock))
+    assert s.primary
+    s.close()
+
+
 def test_api_keys_saved_keep_other_lines(tmp_path):
     from rassylka.app import save_api_keys
     (tmp_path / ".env").write_text("# мой комментарий\nTG_API_ID=1\nOTHER=x\n", encoding="utf-8")

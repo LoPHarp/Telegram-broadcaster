@@ -187,7 +187,10 @@ class App:
         self.qapp.setQuitOnLastWindowClosed(False)
         from .single import SingleInstance, key_for
         work_dir = data_dir() / "demo" if self.args.demo else data_dir()
-        self.single = SingleInstance(key_for(str(work_dir.resolve())))
+        data_dir().mkdir(parents=True, exist_ok=True)
+        # the lock lies next to the work folder (the demo wipes its folder on every start)
+        lock = data_dir() / ("demo.lock" if self.args.demo else "rassylka.lock")
+        self.single = SingleInstance(key_for(str(work_dir.resolve())), str(lock))
         if not self.single.primary:
             # the app is already running (in the tray): it shows its window, this copy quits
             log.info("already running: asked the running copy to show its window")
