@@ -715,3 +715,13 @@ def test_upcoming_variants_follow_the_turn(tmp_path):
     assert c.upcoming_variants(a, 3) == [1, 0, 1]
     repo.set("variant_order", "random")
     assert c.upcoming_variants(a, 3) is None
+
+
+def test_manual_pictures_exist():
+    import re
+    from pathlib import Path
+    d = Path(__file__).resolve().parents[1] / "docs" / "manual"
+    md = (d / "РУКОВОДСТВО.md").read_text(encoding="utf-8")
+    pics = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", md)
+    assert len(pics) > 25
+    assert [p for p in pics if not (d / p).is_file()] == []
