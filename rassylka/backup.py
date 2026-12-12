@@ -17,6 +17,9 @@ FORMAT = 1
 # machine-specific or runtime values that must not travel to another computer
 SKIP_SETTINGS = {"seen_error_id", "next_send_allowed", "global_schedule_id", "summary_last", "notices_seen",
                  "session_locked", "autostart", "zoom", "account_alert", "account_alert_seen"}
+# already compressed: stored as they are (deflating a video only costs time, the size stays the same)
+STORED_EXT = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".zip",
+              ".rar", ".7z", ".pdf", ".docx", ".xlsx", ".pptx", ".mp3", ".ogg", ".heic"}
 SCHEDULE_COLS = ("period_days", "cycle_start", "day_mode", "fixed_day_offset", "last_k_days", "weekdays",
                  "time_mode", "time_fixed", "time_from", "time_to", "dates", "per_day_time", "date_times", "nearest")
 
@@ -90,7 +93,8 @@ def export(repo: Repo, path: str) -> str:
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(data, ensure_ascii=False, indent=1))
         for name, src in files.items():
-            z.write(src, name)
+            stored = os.path.splitext(name)[1].lower() in STORED_EXT
+            z.write(src, name, compress_type=zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED)
     os.replace(tmp, path)
     return path
 
@@ -124,7 +128,8 @@ def restore(repo: Repo, files_dir: str, path: str):
             repo.add_attachment(owner_type, owner_id, dst, a.get("kind") or "document", a.get("name") or "",
                                 os.path.getsize(dst), int(a.get("variant") or 0))
 
-    with z:
+    # everything or nothing: a copy that breaks half-way (a damaged file, a full disk) leaves the set-up as it was
+    with z, repo.transaction():
         for k, v in (data.get("settings") or {}).items():
             if k not in SKIP_SETTINGS:
                 repo.set(k, v)
@@ -151,13 +156,20 @@ def restore(repo: Repo, files_dir: str, path: str):
             ch = repo.channel(cid)
             texts = c.get("texts")
             sched = c.get("schedule")
+            if sched:
+                sched_id = _save_schedule(repo, ch.schedule_id, sched)
+            elif "schedule" in c:  # the chat followed the common schedule in the copy
+                sched_id = None
+            else:
+                sched_id = ch.schedule_id
             repo.update_channel(
                 cid, title=c.get("title") or ch.title, enabled=int(bool(c.get("enabled", 1))),
                 delete_previous=int(bool(c.get("delete_previous"))), sort_order=c.get("sort_order") or 0,
                 text_override=texts[0] if texts else None, caption_mode_override=c.get("caption_mode_override"),
-                has_own_attachments=int(c.get("attachments") is not None),
-                schedule_id=_save_schedule(repo, ch.schedule_id, sched) if sched else ch.schedule_id,
+                has_own_attachments=int(c.get("attachments") is not None), schedule_id=sched_id,
                 disabled_reason=None, disabled_at=None, fail_streak=0)
+            if ch.schedule_id and sched_id is None and str(ch.schedule_id) != repo.get("global_schedule_id"):
+                repo.ex("DELETE FROM schedule WHERE id=?", ch.schedule_id)
             repo.set_extra_variants("channel", cid, texts[1:] if texts else [])
             repo.set_text_sources("channel", cid, {int(k): int(v) for k, v in (c.get("text_from") or {}).items()})
             unpack("channel", cid, c.get("attachments"), c.get("media_from"))
