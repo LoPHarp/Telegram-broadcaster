@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from contextlib import contextmanager
 from datetime import date, datetime, time
 
 SCHEMA = """
@@ -139,7 +140,12 @@ class Repo:
         self.con = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.con.row_factory = lambda c, r: Row(zip([d[0] for d in c.description], r))
         self.con.execute("PRAGMA foreign_keys=ON")
-        self.con.execute("PRAGMA journal_mode=WAL") if path != ":memory:" else None
+        if path != ":memory:":
+            self.con.execute("PRAGMA journal_mode=WAL")
+            # WAL + NORMAL: a power cut may lose the last change or two, but never breaks the file; FULL waited for
+            # the disk on every single change (slow with hundreds of chats on an old HDD)
+            self.con.execute("PRAGMA synchronous=NORMAL")
+        self.con.execute("PRAGMA busy_timeout=5000")  # an antivirus or a backup tool holding the file for a moment
         self.lock = threading.RLock()
         self.con.executescript(SCHEMA)
         self._migrate()
@@ -161,6 +167,22 @@ class Repo:
             cols = {r["name"] for r in self.con.execute(f"PRAGMA table_info({table})").fetchall()}
             if col not in cols:
                 self.con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+
+    @contextmanager
+    def transaction(self):
+        """Several changes that must land together (or not at all, when something fails half-way).
+        Nested use joins the outer transaction."""
+        with self.lock:
+            if self.con.in_transaction:
+                yield
+                return
+            self.con.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except BaseException:
+                self.con.execute("ROLLBACK")
+                raise
+            self.con.execute("COMMIT")
 
     def q(self, sql, *args):
         with self.lock:
@@ -196,9 +218,10 @@ class Repo:
 
     # account
     def save_account(self, tg_user_id, name, premium, session_path):
-        self.ex("DELETE FROM account")
-        self.ex("INSERT INTO account(id,tg_user_id,name,is_premium,session_path) VALUES(1,?,?,?,?)",
-                tg_user_id, name, int(premium), session_path)
+        with self.transaction():
+            self.ex("DELETE FROM account")
+            self.ex("INSERT INTO account(id,tg_user_id,name,is_premium,session_path) VALUES(1,?,?,?,?)",
+                    tg_user_id, name, int(premium), session_path)
 
     def account(self):
         return self.one("SELECT * FROM account WHERE id=1")
@@ -233,14 +256,16 @@ class Repo:
 
     def clear_attachments(self, owner_type, owner_id, variant: int | None = None):
         if variant is None:
-            self.ex("DELETE FROM attachment WHERE owner_type=? AND owner_id=?", owner_type, owner_id)
-            self.ex("DELETE FROM variant_media WHERE owner_type=? AND owner_id=?", owner_type, owner_id)
+            with self.transaction():
+                self.ex("DELETE FROM attachment WHERE owner_type=? AND owner_id=?", owner_type, owner_id)
+                self.ex("DELETE FROM variant_media WHERE owner_type=? AND owner_id=?", owner_type, owner_id)
         else:
             self.ex("DELETE FROM attachment WHERE owner_type=? AND owner_id=? AND variant=?", owner_type, owner_id, variant)
 
     def reorder_attachments(self, ids: list[int]):
-        for i, a in enumerate(ids):
-            self.ex("UPDATE attachment SET sort_order=? WHERE id=?", i, a)
+        with self.transaction():
+            for i, a in enumerate(ids):
+                self.ex("UPDATE attachment SET sort_order=? WHERE id=?", i, a)
 
     def copy_attachments(self, src_type, src_id, dst_type, dst_id, variant: int | None = None, to_variant=None):
         """Copies the files (all variants, or one variant into to_variant) and, for all variants, their sources."""
@@ -255,7 +280,7 @@ class Repo:
                                              owner_type, owner_id)}
 
     def _set_sources(self, table, owner_type, owner_id, src: dict[int, int]):
-        with self.lock:
+        with self.transaction():
             self.con.execute(f"DELETE FROM {table} WHERE owner_type=? AND owner_id=?", (owner_type, owner_id))
             for i, k in src.items():
                 if k is not None and k != i:
@@ -297,8 +322,9 @@ class Repo:
         self.ex(f"UPDATE template SET {cols} WHERE id=?", *fields.values(), tid)
 
     def remove_template(self, tid):
-        self.ex("DELETE FROM attachment WHERE owner_type='template' AND owner_id=?", tid)
-        self.ex("DELETE FROM template WHERE id=?", tid)
+        with self.transaction():
+            self.ex("DELETE FROM attachment WHERE owner_type='template' AND owner_id=?", tid)
+            self.ex("DELETE FROM template WHERE id=?", tid)
 
     def file_in_use(self, file_path) -> bool:
         return self.one("SELECT 1 AS x FROM attachment WHERE file_path=?", file_path) is not None
@@ -309,7 +335,7 @@ class Repo:
                                        owner_type, owner_id)]
 
     def set_extra_variants(self, owner_type, owner_id, texts: list[str]):
-        with self.lock:
+        with self.transaction():
             self.con.execute("DELETE FROM text_variant WHERE owner_type=? AND owner_id=?", (owner_type, owner_id))
             for i, t in enumerate(texts, start=1):
                 self.con.execute("INSERT INTO text_variant(owner_type,owner_id,idx,text) VALUES(?,?,?,?)",
@@ -340,10 +366,16 @@ class Repo:
         self.ex(f"UPDATE channel SET {cols} WHERE id=?", *fields.values(), cid)
 
     def remove_channel(self, cid):
-        self.clear_attachments("channel", cid)
-        self.set_extra_variants("channel", cid, [])
-        self.ex("DELETE FROM run WHERE channel_id=?", cid)
-        self.ex("DELETE FROM channel WHERE id=?", cid)
+        ch = self.channel(cid)
+        with self.transaction():
+            self.clear_attachments("channel", cid)
+            self.set_extra_variants("channel", cid, [])
+            self.set_text_sources("channel", cid, {})
+            self.ex("DELETE FROM run WHERE channel_id=?", cid)
+            self.ex("DELETE FROM channel WHERE id=?", cid)
+            # its own schedule went with it (the common one is never a chat's schedule_id)
+            if ch and ch.schedule_id and str(ch.schedule_id) != self.get("global_schedule_id"):
+                self.ex("DELETE FROM schedule WHERE id=?", ch.schedule_id)
 
     # schedules
     def schedule_row(self, sid):

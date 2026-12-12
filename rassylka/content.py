@@ -416,6 +416,17 @@ class Content:
         ids.insert(to_idx, ids.pop(from_idx))
         self.repo.reorder_attachments(ids)
 
+    def remove_channel(self, cid):
+        """The chat leaves the list with its texts, files (those no one else uses), schedule and journal."""
+        files = self.repo.attachments("channel", cid, None)
+        self.repo.remove_channel(cid)
+        for path in {a.file_path for a in files}:
+            if not self.repo.file_in_use(path):
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
     # ---- manual overrides of the rule
     def apply_global_to_channel(self, cid):
         self.repo.clear_attachments("channel", cid)

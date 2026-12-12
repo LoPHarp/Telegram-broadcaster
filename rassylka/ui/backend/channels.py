@@ -112,7 +112,7 @@ class ChannelsPart(Signals):
 
     @Slot(int)
     def removeChannel(self, cid):
-        self.repo.remove_channel(cid)
+        self.content.remove_channel(cid)
         if f"ch:{cid}" in self._tabs:
             self._tabs.remove(f"ch:{cid}")
             if self._active == f"ch:{cid}":
