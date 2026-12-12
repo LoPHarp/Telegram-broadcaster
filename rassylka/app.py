@@ -124,15 +124,28 @@ def parse_args(argv):
 
 
 def _load_env():
+    """Every .env found is read; a key set in an earlier one wins (the first one used to hide all others, so
+    keys saved from the login screen into the data folder were ignored when an empty .env lay next to the exe)."""
     try:
         from dotenv import load_dotenv
         for cand in (Path.cwd() / ".env", Path(sys.executable).parent / ".env", data_dir() / ".env",
                      Path(__file__).resolve().parents[1] / ".env"):
             if cand.exists():
-                load_dotenv(cand)
-                break
+                load_dotenv(cand, override=False)
     except ImportError:
         pass
+
+
+def save_api_keys(folder: str, api_id: str, api_hash: str) -> str:
+    """Writes TG_API_ID / TG_API_HASH into <folder>/.env, keeping its other lines. Returns the file path."""
+    path = Path(folder) / ".env"
+    lines = []
+    if path.exists():
+        lines = [ln for ln in path.read_text(encoding="utf-8").splitlines()
+                 if not ln.strip().startswith(("TG_API_ID", "TG_API_HASH"))]
+    lines += [f"TG_API_ID={api_id}", f"TG_API_HASH={api_hash}"]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return str(path)
 
 
 def make_icon() -> QIcon:
@@ -213,15 +226,7 @@ class App:
             _load_env()
             api_id, api_hash = os.environ.get("TG_API_ID"), os.environ.get("TG_API_HASH")
             if api_id and api_hash and api_id.isdigit():
-                from .gateway.telethon_gw import TelethonGateway
-                plain = str(d / "telegram")
-
-                def make(session_string=None):
-                    return TelethonGateway(plain, int(api_id), api_hash, session_string)
-                store = SessionStore(self.dir, make, (plain + ".session", plain + ".session-journal"),
-                                     lambda s: TelethonGateway.write_plain_session(plain, s))
-                # a protected login is opened only after the password is entered (see Backend.start)
-                self.gw = None if store.protected() else make()
+                self.gw, store = self.telegram(int(api_id), api_hash)
             else:
                 from .gateway.fake import FakeGateway
                 self.gw = FakeGateway(login_delay=None)
@@ -231,6 +236,7 @@ class App:
         self.backend = Backend(self.repo, self.content, self.engine, self.gw, self.dir, demo=a.demo, api_ok=api_ok,
                                store=store)
         self.backend.log_path = str(self.log_path)
+        self.backend.make_telegram = self.telegram  # keys typed on the login screen (no .env yet)
 
         self.qml = QQmlApplicationEngine()
         self.qml.addImageProvider("qr", QrProvider(self.backend))
@@ -258,6 +264,19 @@ class App:
             self.window.hide()
         self.single.activated.connect(self.show_window)
         self.qapp.aboutToQuit.connect(self._on_quit)
+
+    def telegram(self, api_id: int, api_hash: str):
+        """(gateway, session store) for the real Telegram. A password-protected login is opened only after the
+        password is entered (see Backend.start), so the gateway is None then."""
+        from .gateway.telethon_gw import TelethonGateway
+        from .session_store import SessionStore
+        plain = str(Path(self.dir) / "telegram")
+
+        def make(session_string=None):
+            return TelethonGateway(plain, api_id, api_hash, session_string)
+        store = SessionStore(self.dir, make, (plain + ".session", plain + ".session-journal"),
+                             lambda s: TelethonGateway.write_plain_session(plain, s))
+        return (None if store.protected() else make()), store
 
     def _detect_renderer(self):
         ri = self.window.rendererInterface()

@@ -25,7 +25,8 @@ Item {
                 Rectangle { width: 22; height: 22; radius: Theme.radius; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter
                             Icon { anchors.centerIn: parent; name: "megaphone"; size: 13; stroke: 2.6; color: "white" } }
                 Text { text: backend.loginState === "locked" ? backend.s.sess_unlock_title
-                             : backend.loginState === "offline" ? backend.s.login_offline_title : backend.s.login_title
+                             : backend.loginState === "offline" ? backend.s.login_offline_title
+                             : backend.loginState === "noapi" ? backend.s.api_title : backend.s.login_title
                        color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; font.family: Theme.font
                        anchors.verticalCenter: parent.verticalCenter }
             }
@@ -121,10 +122,30 @@ Item {
                 Text { width: parent.width; wrapMode: Text.WrapAnywhere; text: backend.loginError; color: Theme.text3
                        font.pixelSize: Theme.fsSmall; font.family: Theme.mono }
             }
+            // no API keys yet: typed here once, saved into the data folder's .env
+            Column {
+                id: keys
+                visible: backend.loginState === "noapi"
+                width: parent.width; spacing: 10
+                property string err: ""
+                function save() { keys.err = backend.saveApiKeys(apiId.text, apiHash.text) }
+                Text { width: parent.width; wrapMode: Text.WordWrap; text: backend.s.login_no_api; color: Theme.text
+                       font.pixelSize: Theme.fs; font.family: Theme.font; lineHeight: 1.15 }
+                Btn { icon: "link"; text: backend.s.api_open_site; onClicked: backend.openLink("https://my.telegram.org/apps") }
+                Field { id: apiId; width: parent.width; monoFont: true; placeholderText: backend.s.api_id_ph
+                        onAccepted: apiHash.forceActiveFocus() }
+                Field { id: apiHash; width: parent.width; monoFont: true; placeholderText: backend.s.api_hash_ph
+                        onAccepted: keys.save() }
+                Text { visible: keys.err !== ""; width: parent.width; wrapMode: Text.WordWrap; text: keys.err
+                       color: Theme.errorText; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+                Btn { width: parent.width; kind: "primary"; text: backend.s.api_save; onClicked: keys.save() }
+                Text { width: parent.width; wrapMode: Text.WordWrap; text: backend.s.api_where; color: Theme.text2
+                       font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+            }
             Text {
-                visible: backend.loginState === "error" || backend.loginState === "noapi"
+                visible: backend.loginState === "error"
                 width: parent.width; wrapMode: Text.WordWrap
-                text: backend.loginState === "noapi" ? backend.s.login_no_api : Theme.tr("login_error", [backend.loginError])
+                text: Theme.tr("login_error", [backend.loginError])
                 color: Theme.errorText; font.pixelSize: Theme.fs; font.family: Theme.font
             }
         }

@@ -143,3 +143,17 @@ def test_second_copy_hands_over_to_the_first(qapp, tmp_path):
     assert shown
     first.close()
     assert key_for(str(tmp_path / "demo")) != key  # the demo never blocks the real app
+
+
+def test_api_keys_saved_keep_other_lines(tmp_path):
+    from rassylka.app import save_api_keys
+    (tmp_path / ".env").write_text("# мой комментарий\nTG_API_ID=1\nOTHER=x\n", encoding="utf-8")
+    save_api_keys(str(tmp_path), "123456", "0123456789abcdef0123456789abcdef")
+    text = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "OTHER=x" in text and "# мой комментарий" in text
+    assert text.count("TG_API_ID") == 1 and "TG_API_ID=123456" in text
+
+
+def test_bad_api_keys_are_refused(bk):
+    assert bk.saveApiKeys("12ab", "0123456789abcdef0123456789abcdef")
+    assert bk.saveApiKeys("123456", "too-short")

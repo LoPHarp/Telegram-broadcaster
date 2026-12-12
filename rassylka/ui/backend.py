@@ -397,6 +397,31 @@ class Backend(QObject):
                     pass
                 self._set_login("connecting")
 
+    make_telegram = None  # set by the app: (api_id, api_hash) → (gateway, session store)
+
+    @Slot(str, str, result=str)
+    def saveApiKeys(self, api_id, api_hash):
+        """Keys typed on the login screen: checked, saved into the data folder's .env, then the app connects.
+        Returns an error text, or "" when saved."""
+        api_id, api_hash = (api_id or "").strip(), (api_hash or "").strip().lower()
+        if not re.fullmatch(r"\d{3,12}", api_id) or not re.fullmatch(r"[0-9a-f]{32}", api_hash):
+            return self.t("api_bad")
+        if self.make_telegram is None:
+            return self.t("api_bad")
+        from ..app import save_api_keys
+        try:
+            save_api_keys(self.data_dir, api_id, api_hash)
+        except OSError as e:
+            return str(e)
+        os.environ["TG_API_ID"], os.environ["TG_API_HASH"] = api_id, api_hash
+        gw, self.store = self.make_telegram(int(api_id), api_hash)
+        self.set_gateway(gw)
+        self._api_ok = True
+        self.sessionChanged.emit()
+        self._set_login("connecting")
+        self.spawn(self.start())
+        return ""
+
     @Slot()
     def retryConnect(self):
         """«Повторить сейчас» on the «no connection» screen."""
@@ -502,7 +527,7 @@ class Backend(QObject):
     def sessionProtected(self):
         return bool(self.store and self.store.protected())
 
-    @Property(bool, constant=True)
+    @Property(bool, notify=sessionChanged)
     def sessionCanProtect(self):
         return self.store is not None
 
