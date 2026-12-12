@@ -473,3 +473,31 @@ def test_daily_limit_skips_when_the_chat_posts_daily(engine, repo, content, cloc
     skipped = repo.runs(statuses=("skipped",))
     assert len(skipped) == 1 and skipped[0].note == "limit_skip"  # tomorrow's own post goes instead
     assert len(repo.active_runs(skipped[0].channel_id)) == 1
+
+
+def test_publish_now_counts_for_its_cycle(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    r = repo.active_runs()[0]
+    planned_t = dt_parse(r.planned_at)  # Fri/Sat of this week
+    assert engine.send_now(r.id)
+    assert run(engine.tick()) == r.id  # Monday 09:00: goes at once
+    done = repo.run(r.id)
+    assert done.status == "sent" and done.note == "send_now" and dt_parse(done.original_planned_at) == planned_t
+    nxt = repo.active_runs(cid)
+    assert len(nxt) == 1 and dt_parse(nxt[0].planned_at) > planned_t + timedelta(days=3)  # next week, not twice now
+
+
+def test_publish_now_respects_the_pause_and_refuses_finished(engine, repo, content, clock, gw):
+    a, b = setup(engine, repo, content, 2)
+    ra, rb = repo.active_runs(a)[0], repo.active_runs(b)[0]
+    engine.send_now(ra.id)
+    engine.send_now(rb.id)
+    assert run(engine.tick()) is not None and run(engine.tick()) is None  # the second waits for the pause
+    assert not engine.send_now(repo.runs(statuses=("sent",))[0].id)
+
+
+def test_publish_now_with_posting_off_waits(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    engine.set_bot_enabled(False)
+    assert engine.send_now(repo.active_runs(cid)[0].id)
+    assert run(engine.tick()) is None and gw.sent == []

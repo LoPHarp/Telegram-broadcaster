@@ -31,6 +31,9 @@ ApplicationWindow {
         readonly property bool canRevert: mainScreen.editor.canRevert
         function addChannels() { addDlg.open() }
         function checkChats() { checkDlg.start() }
+        function sendNow(runId, channel) {
+            confirm.ask(Theme.tr("send_now_confirm", [channel]), backend.s.send_now, function () { backend.sendNow(runId) })
+        }
         function revertGeneral() {
             confirm.ask(backend.s.apply_general_confirm, backend.s.revert_general, function () { backend.applyGeneral() })
         }

@@ -453,6 +453,19 @@ class Engine:
         now = now or self.now()
         return [r for r in self.repo.active_runs() if dt_parse(r.planned_at) <= now]
 
+    # ---------- «Опубликовать сейчас»
+    def send_now(self, run_id) -> bool:
+        """The chat's planned publication goes at once (the pause between chats still applies). It counts for
+        its own cycle: the next one is planned as usual, so the chat does not get two posts in one cycle."""
+        r = self.repo.run(run_id)
+        if r is None or r.status not in ("planned", "rescheduled"):
+            return False
+        self.repo.update_run(r.id, planned_at=self.now(), original_planned_at=r.original_planned_at or r.planned_at,
+                             note="send_now")
+        log.info("run %s: «publish now» pressed", r.id)
+        self.notify("runs")
+        return True
+
     # ---------- optional daily limit (off by default: how much to post is the user's decision)
     def daily_limit(self) -> int:
         return max(1, self.repo.get_int("daily_limit")) if self.repo.get_bool("daily_limit_on") else 0
@@ -549,7 +562,7 @@ class Engine:
 
             ids = await send_post(self.gw, ch.tg_peer_id, post, self.premium, done, save_progress)
             # the old announcement goes only after the new one is out: a failed send never leaves the chat empty
-            note = None
+            note = "send_now" if run.note == "send_now" else None  # retry notes go, «published now» stays
             if prev:
                 try:
                     await self.gw.delete_messages(ch.tg_peer_id, ids_parse(prev.tg_message_ids))

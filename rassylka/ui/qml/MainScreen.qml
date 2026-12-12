@@ -183,7 +183,8 @@ Item {
                         visible: root.lay.journalOn
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.max(110, Math.min(root.jH, root.height - 420))
-                        JournalDock { id: journal; anchors.fill: parent; onCloseRequested: backend.setLayout("journalOn", false) }
+                        JournalDock { id: journal; anchors.fill: parent; onCloseRequested: backend.setLayout("journalOn", false)
+                                      onSendNowRequested: (id, ch) => root.act.sendNow(id, ch) }
                         Splitter { vertical: true; anchors.top: parent.top; anchors.topMargin: -6; height: 6; width: parent.width
                                    onMoved: (d) => root.jH = Math.max(110, Math.min(root.height - 420, root.jH - d))
                                    onReleased: backend.setLayout("journalH", Math.round(root.jH)) }

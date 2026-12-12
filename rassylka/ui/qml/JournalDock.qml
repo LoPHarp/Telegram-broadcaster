@@ -8,6 +8,7 @@ Rectangle {
     property int tab: 0      // 0 upcoming, 1 history, 2 problems
     property alias chFilter: chFilter
     signal closeRequested()
+    signal sendNowRequested(int runId, string channel)
     color: Theme.panel
     readonly property var cols: [0.2, 0.24, 0.18, 0.38]
     onTabChanged: if (tab > 0) backend.markErrorsSeen()
@@ -82,7 +83,8 @@ Rectangle {
                     model: backend.upcomingModel
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { width: 6 }
-                    delegate: JournalRow { width: upList.width; cols: root.cols; d: model }
+                    delegate: JournalRow { width: upList.width; cols: root.cols; d: model
+                                           onSendNow: root.sendNowRequested(model.id, model.channel) }
                     // recent finished ones under the upcoming, like the mock-up
                     footer: Column {
                         width: upList.width

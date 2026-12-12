@@ -1823,6 +1823,8 @@ class Backend(QObject):
                 note = self.t("note_missed")
             elif r.note == "daily_limit":
                 note = self.t("note_daily_limit")
+            elif r.note == "send_now":
+                note = self.t("note_send_now")
             own = detailed and self.content.has_own(ch.id)
             details = " · ".join(x for x in (self._countdown(t), self.t("label_own" if own else "label_shared"), note) if x)
             up.append({**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
@@ -1835,7 +1837,7 @@ class Backend(QObject):
             ch = chans.get(r.channel_id)
             if not ch or (self._j_channel and r.channel_id != self._j_channel):
                 continue
-            st = "sent_late" if r.status == "sent" and r.original_planned_at else r.status
+            st = "sent_late" if r.status == "sent" and r.original_planned_at and r.note != "send_now" else r.status
             if self._j_status and self._j_status != st and not (self._j_status == "sent" and st == "sent_late"):
                 continue
             t = dt_parse(r.sent_at or r.planned_at)
@@ -1850,6 +1852,8 @@ class Backend(QObject):
                 extra.append(self.plural("views", r.views))
             if r.status == "sent" and r.variant is not None and nvar.get(r.channel_id, 1) > 1:
                 extra.append(self.t("variant_short", r.variant + 1))
+            if r.status == "sent" and r.note == "send_now":
+                extra.append(self.t("note_sent_now"))
             if r.status == "error" and r.note == "partial":
                 extra.append(self.t("note_partial"))
             if r.status == "error" and r.error_detail and r.error != "unknown":
@@ -1871,6 +1875,13 @@ class Backend(QObject):
     def openLink(self, url):
         if url:
             QDesktopServices.openUrl(QUrl(url))
+
+    # ------------------------------------------------------------------ «Опубликовать сейчас»
+    @Slot(int)
+    def sendNow(self, run_id):
+        if self.engine.send_now(run_id):
+            self.toast.emit(self.t("send_now_queued" if self.engine.enabled else "send_now_off"), "info")
+        self.refresh_all()
 
     # ------------------------------------------------------------------ «Проверить чаты»
     @Property("QVariantMap", notify=chatCheckChanged)
