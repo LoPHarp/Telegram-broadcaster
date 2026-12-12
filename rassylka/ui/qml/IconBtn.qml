@@ -21,7 +21,7 @@ Item {
         border.color: Theme.border
         Behavior on color { ColorAnimation { duration: Theme.d(120) } }
     }
-    Icon { anchors.centerIn: parent; name: root.icon; size: root.iconSize; color: root.active ? "white" : root.color }
+    Icon { anchors.centerIn: parent; name: root.icon; size: root.iconSize; color: root.active ? Theme.selText : root.color }
     Rectangle {
         visible: root.dot
         width: 7; height: 7; radius: 1; color: Theme.error

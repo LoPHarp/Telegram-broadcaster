@@ -63,13 +63,13 @@ Rectangle {
             clip: true
             Rectangle {
                 id: thead
-                width: parent.width; height: 25; color: Theme.panelHeader
+                width: parent.width; height: Theme.rowH; color: Theme.panelHeader
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineInner }
                 Row {
                     anchors.fill: parent
                     Repeater {
                         model: [backend.s.col_when, backend.s.col_channel, backend.s.col_status, backend.s.col_details]
-                        Text { width: thead.width * root.cols[index]; height: 25; leftPadding: 12; verticalAlignment: Text.AlignVCenter
+                        Text { width: thead.width * root.cols[index]; height: Theme.rowH; leftPadding: 12; verticalAlignment: Text.AlignVCenter
                                text: modelData; color: Theme.text2; font.pixelSize: Theme.fs; font.weight: Font.Medium; font.family: Theme.font }
                     }
                 }
@@ -88,7 +88,7 @@ Rectangle {
                     // recent finished ones under the upcoming, like the mock-up
                     footer: Column {
                         width: upList.width
-                        Text { visible: upList.count === 0; text: backend.s.journal_empty_up; color: Theme.text2; height: 25
+                        Text { visible: upList.count === 0; text: backend.s.journal_empty_up; color: Theme.text2; height: Theme.rowH
                                leftPadding: 12; verticalAlignment: Text.AlignVCenter; font.pixelSize: Theme.fs; font.family: Theme.font }
                         Repeater {
                             model: backend.recentHistory
@@ -103,7 +103,7 @@ Rectangle {
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { width: 6 }
                     delegate: JournalRow { width: histList.width; cols: root.cols; d: model }
-                    footer: Text { visible: histList.count === 0; text: backend.s.journal_empty_hist; color: Theme.text2; height: 25
+                    footer: Text { visible: histList.count === 0; text: backend.s.journal_empty_hist; color: Theme.text2; height: Theme.rowH
                                    leftPadding: 12; verticalAlignment: Text.AlignVCenter; font.pixelSize: Theme.fs; font.family: Theme.font }
                 }
                 ListView {
@@ -113,7 +113,7 @@ Rectangle {
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { width: 6 }
                     delegate: JournalRow { width: probList.width; cols: root.cols; d: model }
-                    footer: Text { visible: probList.count === 0; text: backend.s.journal_empty_problems; color: Theme.text2; height: 25
+                    footer: Text { visible: probList.count === 0; text: backend.s.journal_empty_problems; color: Theme.text2; height: Theme.rowH
                                    leftPadding: 12; verticalAlignment: Text.AlignVCenter; font.pixelSize: Theme.fs; font.family: Theme.font }
                 }
             }

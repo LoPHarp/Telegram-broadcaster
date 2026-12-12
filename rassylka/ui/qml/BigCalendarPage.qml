@@ -42,7 +42,7 @@ Rectangle {
                     delegate: Rectangle {
                         width: grid.width / 7; height: grid.height / 6
                         readonly property var c: modelData
-                        color: c.window ? Theme.cycleWindow : (c.inMonth ? Theme.bg : "#1A1B1E")
+                        color: c.window ? Theme.cycleWindow : (c.inMonth ? Theme.bg : Theme.outMonth)
                         border.color: Theme.lineInner
                         Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; border.width: c.border ? 1 : 0
                                     border.color: root.bc(c.border); opacity: 0.7 }

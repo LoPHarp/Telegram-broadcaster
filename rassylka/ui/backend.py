@@ -2000,6 +2000,8 @@ class Backend(QObject):
                 "activeTo": r.get("active_to"), "missedPolicy": r.get("missed_policy"),
                 "missedDist": int(float(r.get("missed_min_distance_h") or 2)), "autostart": r.get_bool("autostart"),
                 "animations": r.get("animations"), "keepAwake": r.get_bool("keep_awake"),
+                "theme": r.get("theme") or "dark", "fontSize": r.get("font_size") or "normal",
+                "density": r.get("density") or "normal",
                 "premium": self.engine.premium, "accent": r.get("accent") or ACCENTS[0], "accents": list(ACCENTS),
                 "variantOrder": r.get("variant_order"), "autoDisable": r.get_bool("auto_disable"),
                 "summaryDaily": r.get_bool("summary_daily"),
@@ -2038,6 +2040,12 @@ class Backend(QObject):
                 r.set("autostart", on)
         elif key == "animations" and value in ("full", "simple", "off"):
             r.set("animations", value)
+        elif key == "theme" and value in ("dark", "light", "system"):
+            r.set("theme", value)
+        elif key == "fontSize" and value in ("small", "normal", "large", "xl"):
+            r.set("font_size", value)
+        elif key == "density" and value in ("normal", "compact"):
+            r.set("density", value)
         elif key == "keepAwake":
             r.set("keep_awake", bool(value))
             self.update_power()

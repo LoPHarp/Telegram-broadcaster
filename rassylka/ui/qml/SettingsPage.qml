@@ -31,10 +31,10 @@ Rectangle {
             Repeater {
                 model: root.sections
                 Rectangle {
-                    width: parent.width; height: 26
+                    width: parent.width; height: Math.round(26 * Theme.grow)
                     color: root.section === index ? Theme.accentSoft : (nm.containsMouse ? Theme.hover : "transparent")
                     Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: modelData; width: parent.width - 20; elide: Text.ElideRight
-                           color: root.section === index ? "white" : Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font }
+                           color: root.section === index ? Theme.selText : Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font }
                     MouseArea { id: nm; anchors.fill: parent; hoverEnabled: true; onClicked: root.section = index }
                 }
             }
@@ -264,6 +264,38 @@ Rectangle {
             ColumnLayout {
                 spacing: 12
                 Title { text: backend.s.sett_appearance }
+                Row2 {
+                    Label2 { text: backend.s.theme; Layout.preferredWidth: 160 }
+                    Segmented {
+                        current: root.st.theme; segHeight: 24
+                        options: [{ key: "dark", label: backend.s.theme_dark }, { key: "light", label: backend.s.theme_light },
+                                  { key: "system", label: backend.s.theme_system }]
+                        onPicked: (k) => backend.setSetting("theme", k)
+                    }
+                    InfoTip { text: backend.s.theme_i }
+                    Item { Layout.fillWidth: true }
+                }
+                Row2 {
+                    Label2 { text: backend.s.font_size; Layout.preferredWidth: 160 }
+                    Segmented {
+                        current: root.st.fontSize; segHeight: 24
+                        options: [{ key: "small", label: backend.s.font_small }, { key: "normal", label: backend.s.font_normal },
+                                  { key: "large", label: backend.s.font_large }, { key: "xl", label: backend.s.font_xl }]
+                        onPicked: (k) => backend.setSetting("fontSize", k)
+                    }
+                    InfoTip { text: backend.s.font_size_i }
+                    Item { Layout.fillWidth: true }
+                }
+                Row2 {
+                    Label2 { text: backend.s.density; Layout.preferredWidth: 160 }
+                    Segmented {
+                        current: root.st.density; segHeight: 24
+                        options: [{ key: "normal", label: backend.s.density_normal }, { key: "compact", label: backend.s.density_compact }]
+                        onPicked: (k) => backend.setSetting("density", k)
+                    }
+                    InfoTip { text: backend.s.density_i }
+                    Item { Layout.fillWidth: true }
+                }
                 Row2 {
                     Label2 { text: backend.s.sett_zoom; Layout.preferredWidth: 160 }
                     IconBtn { icon: "minus"; size: 26; iconSize: 13; tip: backend.s.zoom_out; onClicked: backend.zoomStep(-1) }

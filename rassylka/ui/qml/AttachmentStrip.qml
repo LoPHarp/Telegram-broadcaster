@@ -118,7 +118,7 @@ Rectangle {
             visible: !root.readOnly
             DashedBox {
                 x: root.atts.length ? 8 : 0; width: 96; height: 68; r: Theme.radiusSmall
-                color: addMa.containsMouse ? Theme.text2 : "#4E5157"
+                color: addMa.containsMouse ? Theme.text2 : Theme.dashed
                 Column {
                     anchors.centerIn: parent; spacing: 4
                     Icon { name: "plus"; size: 14; stroke: 2; anchors.horizontalCenter: parent.horizontalCenter

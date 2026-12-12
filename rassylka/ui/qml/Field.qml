@@ -15,7 +15,7 @@ TextField {
     topPadding: 0; bottomPadding: 0
     verticalAlignment: TextInput.AlignVCenter
     horizontalAlignment: center ? TextInput.AlignHCenter : TextInput.AlignLeft
-    implicitHeight: 24
+    implicitHeight: Theme.ctlH
     selectByMouse: true
     selectionColor: Theme.accent
     background: Rectangle {

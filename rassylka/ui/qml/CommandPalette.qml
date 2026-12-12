@@ -61,7 +61,7 @@ Popup {
             delegate: Rectangle {
                 width: lv.width; height: 24; radius: Theme.radiusSmall
                 color: index === p.cur ? Theme.accentSoft : (rm.containsMouse ? Theme.hover : "transparent")
-                Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: modelData.title; color: index === p.cur ? "white" : Theme.text
+                Text { x: 10; anchors.verticalCenter: parent.verticalCenter; text: modelData.title; color: index === p.cur ? Theme.selText : Theme.text
                        font.pixelSize: Theme.fs; font.family: Theme.font }
                 MouseArea { id: rm; anchors.fill: parent; hoverEnabled: true; onClicked: p.run(index) }
             }

@@ -24,7 +24,7 @@ Rectangle {
                 id: row
                 x: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 8
                 Text {
-                    text: modelData.title; color: tab.cur ? "white" : Theme.text2
+                    text: modelData.title; color: tab.cur ? Theme.selText : Theme.text2
                     font.pixelSize: Theme.fs; font.family: Theme.font; elide: Text.ElideRight
                     width: Math.min(implicitWidth, 190); anchors.verticalCenter: parent.verticalCenter
                 }

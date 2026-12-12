@@ -9,7 +9,7 @@ Item {
     signal clicked()
     signal toggled(bool on)
     signal removeRequested()
-    height: collapsed ? 0 : 36
+    height: collapsed ? 0 : Theme.listRowH
     visible: height > 0
     clip: true
 
@@ -30,10 +30,10 @@ Item {
         anchors.right: tg.left; anchors.rightMargin: 8
         anchors.verticalCenter: parent.verticalCenter
         Text { width: parent.width; text: model.title; elide: Text.ElideRight; font.pixelSize: Theme.fs; font.family: Theme.font
-               color: row.selected ? "white" : (model.enabled ? Theme.text : Theme.text2) }
+               color: row.selected ? Theme.selText : (model.enabled ? Theme.text : Theme.text2) }
         Text { width: parent.width; text: model.sub; elide: Text.ElideRight; font.pixelSize: Theme.fsSmall; font.family: Theme.font
                lineHeight: 14; lineHeightMode: Text.FixedHeight
-               color: model.subKind === "error" ? Theme.errorText : row.selected ? "#D3DEEE"
+               color: model.subKind === "error" ? Theme.errorText : row.selected ? Theme.selSub
                       : model.subKind === "next" ? Theme.info : Theme.text2 }
     }
     Toggle { id: tg; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter

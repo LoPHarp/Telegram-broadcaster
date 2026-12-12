@@ -7,11 +7,11 @@ Item {
     property var cols: [0.2, 0.24, 0.18, 0.38]
     signal sendNow()
     readonly property bool canSendNow: d.status === "planned" || d.status === "rescheduled"
-    height: 25
+    height: Theme.rowH
     readonly property color stColor: d.status === "planned" ? Theme.info : d.status === "rescheduled" ? Theme.warn
                                    : d.status === "error" ? Theme.errorText : d.status === "skipped" ? Theme.text3 : Theme.text2
     readonly property color stDot: d.status === "error" ? Theme.error : stColor
-    Rectangle { anchors.fill: parent; color: ma.containsMouse ? "#24262A" : "transparent" }
+    Rectangle { anchors.fill: parent; color: ma.containsMouse ? Theme.rowHover : "transparent" }
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineInner }
     MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
     HoverHandler { id: rowHov }

@@ -45,9 +45,9 @@ Rectangle {
             visible: root.detailed
             Layout.fillWidth: true; Layout.preferredHeight: 26
             Rectangle { anchors.fill: parent; color: backend.activeTab === "general" ? Theme.accentSoft : (genMa.containsMouse ? Theme.hover : "transparent") }
-            Icon { x: 12; anchors.verticalCenter: parent.verticalCenter; name: "docPlain"; size: 14; color: backend.activeTab === "general" ? "white" : Theme.text2 }
+            Icon { x: 12; anchors.verticalCenter: parent.verticalCenter; name: "docPlain"; size: 14; color: backend.activeTab === "general" ? Theme.selText : Theme.text2 }
             Text { x: 34; anchors.verticalCenter: parent.verticalCenter; text: backend.s.tab_general; font.pixelSize: Theme.fs; font.family: Theme.font
-                   color: backend.activeTab === "general" ? "white" : Theme.text }
+                   color: backend.activeTab === "general" ? Theme.selText : Theme.text }
             Text { anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
                    text: backend.s.template + " · " + Math.max(0, backend.channelStats.total - backend.channelStats.ownCount)
                    color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font }

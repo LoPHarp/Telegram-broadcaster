@@ -10,7 +10,7 @@ Item {
     property bool compact: false        // toolbar: icon only, text in the tooltip
     property string tip: ""
     signal clicked()
-    implicitHeight: 24
+    implicitHeight: Theme.ctlH
     implicitWidth: row.implicitWidth + (compact && icon !== "" ? 16 : 22)
     opacity: enabled ? 1 : 0.45
 

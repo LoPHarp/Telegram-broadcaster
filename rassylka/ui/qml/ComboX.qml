@@ -5,7 +5,7 @@ ComboBox {
     id: cb
     property real fontSize: Theme.fs
     property bool bare: false          // journal header: text + chevron, no frame
-    implicitHeight: 24
+    implicitHeight: Theme.ctlH
     // bare: as wide as the current text (journal filters)
     implicitWidth: bare ? Math.min(240, Math.ceil(txtM.advanceWidth) + leftPadding + rightPadding + 34) : 140
     TextMetrics { id: txtM; text: cb.displayText; font: cb.font }
@@ -24,7 +24,7 @@ ComboBox {
         topPadding: 0; bottomPadding: 0; leftPadding: 8; rightPadding: 8
         highlighted: cb.highlightedIndex === index
         contentItem: Text { text: cb.itemText(modelData, model)
-                            color: index === cb.currentIndex ? "white" : Theme.text
+                            color: index === cb.currentIndex ? Theme.selText : Theme.text
                             font.pixelSize: cb.fontSize; font.family: Theme.font; verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight; leftPadding: 2 }
         background: Rectangle { color: highlighted ? Theme.accentSoft : "transparent"; radius: Theme.radiusSmall }

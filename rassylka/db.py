@@ -81,6 +81,9 @@ DEFAULTS = {
     "missed_min_distance_h": "2",
     "autostart": "0",
     "animations": "full",  # full | simple | off
+    "theme": "dark",  # dark | light | system
+    "font_size": "normal",  # small | normal | large | xl (text only; the window zoom is separate)
+    "density": "normal",  # normal | compact
     "zoom": "1.0",  # interface scale (Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0)
     "keep_awake": "1",
     "accent": "#5A6B7D",

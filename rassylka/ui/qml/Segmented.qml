@@ -29,7 +29,7 @@ Rectangle {
                 Rectangle { visible: index > 0; width: 1; height: parent.height; color: Theme.border }
                 Text { id: lbl; anchors.centerIn: parent; text: modelData.label; font.pixelSize: root.fontSize; font.family: Theme.font
                        font.weight: seg.sel ? Font.Medium : Font.Normal
-                       color: seg.sel ? "white" : (ma.containsMouse ? Theme.text : Theme.text2) }
+                       color: seg.sel ? Theme.selText : (ma.containsMouse ? Theme.text : Theme.text2) }
                 MouseArea { id: ma; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                             onClicked: if (!seg.sel) root.picked(modelData.key) }
             }

@@ -50,7 +50,7 @@ Item {
             id: spr; anchors.centerIn: parent; spacing: 7
             Rectangle { width: 18; height: 18; radius: 9; color: sp.cur ? Theme.accent : Theme.bg; border.color: Theme.borderStrong
                         anchors.verticalCenter: parent.verticalCenter
-                        Text { anchors.centerIn: parent; text: sp.n + 1; color: "white"; font.pixelSize: Theme.fsSmall; font.bold: true
+                        Text { anchors.centerIn: parent; text: sp.n + 1; color: sp.cur ? Theme.accentText : Theme.text; font.pixelSize: Theme.fsSmall; font.bold: true
                                font.family: Theme.font } }
             Text { text: sp.label; color: sp.cur ? Theme.text : Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font
                    font.weight: sp.cur ? Font.DemiBold : Font.Normal; anchors.verticalCenter: parent.verticalCenter }

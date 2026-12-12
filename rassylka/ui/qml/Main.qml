@@ -19,6 +19,9 @@ ApplicationWindow {
     Binding { target: Theme; property: "shaders"; value: !appEnv.software }
     Binding { target: Theme; property: "animSetting"; value: backend.settings.animations || "full" }
     Binding { target: Theme; property: "accent"; value: backend.settings.accent || "#5A6B7D" }
+    Binding { target: Theme; property: "themeName"; value: backend.settings.theme || "dark" }
+    Binding { target: Theme; property: "fontScale"; value: ({ small: 0.92, normal: 1.0, large: 1.12, xl: 1.25 })[backend.settings.fontSize || "normal"] || 1.0 }
+    Binding { target: Theme; property: "compact"; value: backend.settings.density === "compact" }
     Binding { target: Theme; property: "strings"; value: backend.s }
     Binding { target: Theme; property: "zoom"; value: backend.zoom }
     property bool splashDone: false
