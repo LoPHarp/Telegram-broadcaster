@@ -224,3 +224,28 @@ def test_journal_exports_to_csv_for_excel(bk, tmp_path):
     err = next(r for r in rows if r[4] == "ошибка")
     assert "запретил" in err[8]
     assert any(r[4] == "запланировано" and r[8] == "" for r in rows)
+
+
+def test_stats_screen_numbers_and_jump_to_chat(bk):
+    from datetime import timedelta
+
+    from tests.conftest import add_channels
+    a, b = add_channels(bk.repo, 2)
+    now = bk.engine.now()
+    r = bk.repo.add_run(a, now - timedelta(days=1))
+    bk.repo.update_run(r, status="sent", sent_at=(now - timedelta(days=1)).isoformat(), views=40)
+    r = bk.repo.add_run(b, now - timedelta(days=2))
+    bk.repo.update_run(r, status="error", error="write_forbidden")
+    bk.activateTab("stats")
+    st = bk.stats
+    assert bk.activeTab == "stats" and st["totals"]["sent"] == 1 and st["rateText"] == "50 %" and not st["empty"]
+    assert st["problems"][0]["id"] == b and "запретил" in st["problems"][0]["reason"]
+    assert [c["id"] for c in st["channels"]] == [0, a, b] and st["periodText"].count(".") == 4
+    bk.setStatsChannel(a)
+    assert bk.stats["totals"]["errors"] == 0 and bk.stats["channelIndex"] == 1
+    bk.setStatsPeriod("all")
+    assert bk.stats["prev"] is None and bk.stats["deltaText"] == ""
+    bk.setStatsPeriod("bogus")
+    assert bk.stats["period"] == "all"
+    bk.showChannel(b)
+    assert bk.activeTab != "stats"

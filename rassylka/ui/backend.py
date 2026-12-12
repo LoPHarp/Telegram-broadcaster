@@ -13,6 +13,7 @@ from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from .. import autostart, chatcheck, errors, posting, spin, summary
+from .. import stats as stats_mod
 from ..content import Content
 from ..db import Repo, dt_parse, t_parse, t_str
 from ..engine import Engine
@@ -30,7 +31,7 @@ ADVISED_GAP = 3  # below this pause between chats the settings warn (the user ma
 AVATAR_TTL = 24 * 3600
 LAYOUT_DEFAULTS = {"channelsW": 250, "propsW": 280, "journalH": 200, "previewW": 330,
                    "channelsOn": True, "propsOn": True, "journalOn": True}
-TOOL_TABS = ("settings", "account", "calendar")
+TOOL_TABS = ("settings", "account", "calendar", "stats")
 # seconds between connection attempts while Telegram is unreachable at startup (Windows autostart often runs
 # before the network is up): quick at first, then once a minute
 RETRY_STEPS = (10, 20, 30, 60)
@@ -115,6 +116,7 @@ class Backend(QObject):
     trayMessage = Signal(str)
     accountAlertChanged = Signal()
     chatCheckChanged = Signal()
+    statsChanged = Signal()
 
     def __init__(self, repo: Repo, content: Content, engine: Engine, gw: TelegramGateway | None, data_dir: str,
                  demo: bool = False, api_ok: bool = True, store=None, parent=None):
@@ -174,6 +176,10 @@ class Backend(QObject):
         self._engine_task = None
         self._tasks: set = set()
         self._check: dict = {}  # «Проверить чаты»: progress and rows
+        self._stats: dict = {}
+        self._report: dict = {}  # «Статистика» screen
+        self._stats_period = "30"
+        self._stats_channel = 0
         self.keep_awake = KeepAwake()
         self.channels = ListModel(["id", "title", "kind", "avatar", "initials", "color", "enabled", "own", "nextText",
                                    "error", "errorText", "members", "deletePrevious", "sub", "subKind", "group"],
@@ -723,6 +729,8 @@ class Backend(QObject):
         self.refresh_plan_calendar()
         self.refresh_journal()
         self.refresh_status()
+        if "stats" in self._tabs:
+            self.refresh_stats()
         self.settingsChanged.emit()
         self.tabsChanged.emit()
         self.noticesChanged.emit()
@@ -971,7 +979,7 @@ class Backend(QObject):
                     out.append({"key": k, "title": ch.title, "closable": True, "kind": "editor", "id": ch.id})
             else:
                 out.append({"key": k, "title": self.t({"settings": "settings", "account": "account",
-                                                         "calendar": "big_calendar"}[k]),
+                                                         "calendar": "big_calendar", "stats": "stats_title"}[k]),
                             "closable": True, "kind": k})
         return out
 
@@ -1008,6 +1016,8 @@ class Backend(QObject):
                 self._tabs.append(key)
                 if key == "calendar":
                     self.refresh_big_calendar()
+                if key == "stats":
+                    self.refresh_stats()
             elif key != "general":
                 return
         self._active = key
@@ -1024,6 +1034,18 @@ class Backend(QObject):
             self._apply_active()
         else:
             self.tabsChanged.emit()
+
+    @Slot(int)
+    def showChannel(self, cid):
+        """Jump to a chat from another screen (statistics): its tab, or — in simple mode — the main screen with it selected."""
+        if not self.repo.channel(cid):
+            return
+        if self.mode == "detailed":
+            self.activateTab(f"ch:{cid}")
+        else:
+            self._selected = cid
+            self._active = "general"
+            self._apply_active()
 
     @Slot(int)
     def openChannel(self, cid):
@@ -1920,6 +1942,58 @@ class Backend(QObject):
     def openLink(self, url):
         if url:
             QDesktopServices.openUrl(QUrl(url))
+
+    # ------------------------------------------------------------------ статистика
+    @Property("QVariantMap", notify=statsChanged)
+    def stats(self):
+        return self._report
+
+    @Slot(str)
+    def setStatsPeriod(self, period):
+        if period in stats_mod.PERIODS:
+            self._stats_period = period
+            self.refresh_stats()
+
+    @Slot(int)
+    def setStatsChannel(self, cid):
+        self._stats_channel = cid if cid and self.repo.channel(cid) else 0
+        self.refresh_stats()
+
+    def refresh_stats(self):
+        now = self.engine.now()
+        s = stats_mod.compute(self.repo, now, self._stats_period, self._stats_channel or None)
+        t, p = s["totals"], s["prev"]
+        n_days = s["days"]
+
+        def day_label(iso, short=False):
+            d = date.fromisoformat(iso)
+            return d.strftime("%d.%m") if short else self.t("stats_week_of", d.strftime("%d.%m")) if s["weekly"] \
+                else f'{self.t("wd_short").split(",")[d.weekday()]} {d.strftime("%d.%m.%Y")}'
+
+        if p is not None:
+            dlt = t["sent"] - p["sent"]
+            delta = self.t("stats_same", n_days) if dlt == 0 else self.t("stats_delta", f"{dlt:+d}".replace("-", "−"), n_days)
+        else:
+            delta = ""
+        by_day = [dict(b, label=day_label(b["date"]), short=day_label(b["date"], True)) for b in s["byDay"]]
+        problems = [dict(x, reason=self._err_text(x["lastError"], x["lastErrorArg"], x["lastNote"]),
+                         when=dt_parse(x["lastAt"]).strftime("%d.%m %H:%M")) for x in s["problems"]]
+        top = max(s["hours"])
+        tops = [h for h in range(24) if top and s["hours"][h] == top]
+        best = tops[0] if len(tops) == 1 and top > 1 else -1  # a tie or single posts say nothing about «when»
+        chans = [{"id": 0, "label": self.t("stats_all_chats")}] + [
+            {"id": c.id, "label": c.title} for c in self.repo.channels()]
+        self._report = {
+            **s, "byDay": by_day, "problems": problems, "deltaText": delta, "deltaUp": (t["sent"] - p["sent"]) if p else 0,
+            "rateText": f'{t["rate"]} %' if t["rate"] is not None else "—", "bestHour": best, "topHourCount": top,
+            "bestText": self.t("stats_best", f"{best:02d}:00", f"{(best + 1) % 24:02d}:00") if best >= 0 else "",
+            "periodText": self.t("stats_range", date.fromisoformat(s["start"]).strftime("%d.%m.%Y"),
+                                 date.fromisoformat(s["end"]).strftime("%d.%m.%Y")),
+            "channels": chans, "channel": self._stats_channel,
+            "channelIndex": next((i for i, c in enumerate(chans) if c["id"] == self._stats_channel), 0),
+            "empty": t["sent"] + t["errors"] + t["skipped"] == 0,
+        }
+        self.statsChanged.emit()
 
     # ------------------------------------------------------------------ «Опубликовать сейчас»
     @Slot(int)

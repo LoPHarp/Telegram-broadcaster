@@ -181,6 +181,8 @@ Item {
                             AccountPage { anchors.fill: parent; visible: root.centerKind === "account"; onLogoutRequested: root.act.logout()
                                           Appear {} }
                             BigCalendarPage { anchors.fill: parent; visible: root.centerKind === "calendar"; Appear {} }
+                            StatsPage { anchors.fill: parent; visible: root.centerKind === "stats"
+                                        onOpenChat: (id) => backend.showChannel(id); Appear {} }
                         }
                     }
                     Island {

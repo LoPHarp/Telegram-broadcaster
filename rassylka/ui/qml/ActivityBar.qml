@@ -16,6 +16,9 @@ Rectangle {
         IconBtn { Layout.alignment: Qt.AlignHCenter; size: 30; iconSize: 18; icon: "calendar"; tip: backend.s.big_calendar_title
                   active: backend.activeTab === "calendar"
                   onClicked: backend.activeTab === "calendar" ? backend.closeTab("calendar") : backend.activateTab("calendar") }
+        IconBtn { Layout.alignment: Qt.AlignHCenter; size: 30; iconSize: 18; icon: "chart"; tip: backend.s.stats_title
+                  active: backend.activeTab === "stats"
+                  onClicked: backend.activeTab === "stats" ? backend.closeTab("stats") : backend.activateTab("stats") }
         IconBtn { Layout.alignment: Qt.AlignHCenter; size: 30; iconSize: 18; icon: "doc"; tip: backend.s.journal
                   active: backend.layout.journalOn; dot: backend.unseenErrors > 0; onClicked: root.journalToggled() }
         IconBtn { Layout.alignment: Qt.AlignHCenter; size: 30; iconSize: 18; icon: "user"; tip: backend.s.account

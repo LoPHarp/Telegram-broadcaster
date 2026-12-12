@@ -176,6 +176,7 @@ ApplicationWindow {
             { title: backend.s.revert_general, run: act.revertGeneral, enabled: act.canRevert },
             { title: backend.botEnabled ? backend.s.bot_disable : backend.s.bot_enable, run: function () { backend.toggleBot() } },
             { title: backend.s.big_calendar_title, run: function () { backend.activateTab("calendar") } },
+            { title: backend.s.menu_stats, run: function () { backend.activateTab("stats") } },
             { title: backend.s.settings, run: function () { backend.activateTab("settings") } },
             { title: backend.s.account, run: function () { backend.activateTab("account") } },
             { title: backend.s.help_how, run: act.howItWorks },

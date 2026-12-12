@@ -40,6 +40,11 @@ QtObject {
     readonly property color hover: light ? "#E9EBEF" : "#35373B"
     readonly property color rowHover: light ? "#F0F2F5" : "#24262A"
     readonly property color dashed: light ? "#AEB3BB" : "#4E5157"
+    // charts (validated with the dataviz checker on both panel surfaces: band, chroma, CVD, contrast)
+    readonly property color chartSent: light ? "#257DE0" : "#338CED"
+    readonly property color chartError: "#DC3C3D"
+    readonly property color chartDim: light ? "#B9BEC6" : "#4A4E55"   // de-emphasised columns
+    readonly property color chartGrid: lineInner
     // the preview looks like Telegram in its own day / night theme
     readonly property color tgBg: light ? "#DCE5EC" : "#0E1621"
     readonly property color tgBubble: light ? "#FFFFFF" : "#182533"

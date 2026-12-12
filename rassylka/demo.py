@@ -89,6 +89,25 @@ def seed(repo: Repo, content: Content, demo_dir: str, gw: FakeGateway):
                         link=f"https://t.me/c/{str(abs(DEMO_DIALOGS[0][0]))[3:]}/{100 + rid}")
         repo.update_channel(ids[title], last_variant=variant)
 
+    # ~10 weeks of earlier history, so «Статистика» and the journal look lived-in (same rng → same demo every time)
+    rnd = random.Random(12)
+    plan = {"Объявления Кипр": (0, 14, (800, 1300)), "Работа Лимассол": (0, 15, None), "Мой канал": (1, 14, (20, 70)),
+            "Русские на Кипре": (1, 15, None), "Услуги Ларнака": (-2, 17, None), "Барахолка Пафос": (1, 15, None)}
+    for week in range(2, 12):
+        for title, (shift, hour, views) in plan.items():
+            if rnd.random() < 0.12 or (title == "Услуги Ларнака" and week < 4):
+                continue  # a missed week here and there; «Услуги» stopped earlier
+            t = (last_fri - timedelta(days=7 * week - shift)).replace(hour=hour + rnd.randint(-4, 3), minute=rnd.randint(0, 59))
+            if title == "Барахолка Пафос" and week == 6:
+                rid = repo.add_run(ids[title], t, "error")
+                repo.update_run(rid, error="slow_mode", error_arg=600)
+                continue
+            if title == "Работа Лимассол" and week == 8:
+                rid = repo.add_run(ids[title], t, "error")
+                repo.update_run(rid, error="network")
+                continue
+            sent(title, t, late=rnd.random() < 0.08, views=rnd.randint(*views) if views else None, variant=week % 2)
+
     sent("Объявления Кипр", last_fri + timedelta(minutes=42), views=1184, variant=1)
     sent("Работа Лимассол", last_fri + timedelta(minutes=47))
     sent("Мой канал", last_sat + timedelta(minutes=53), late=True, views=41)

@@ -69,6 +69,7 @@ Rectangle {
             MenuItemX { text: backend.s.zoom_reset; shortcutText: "Ctrl+0"; onTriggered: backend.zoomReset() }
             MenuSep { }
             MenuItemX { text: backend.s.big_calendar_title; onTriggered: backend.activateTab("calendar") }
+            MenuItemX { text: backend.s.menu_stats; onTriggered: backend.activateTab("stats") }
             MenuItemX { text: backend.s.settings; onTriggered: backend.activateTab("settings") }
         }
         TopMenu {
