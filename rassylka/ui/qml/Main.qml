@@ -30,6 +30,7 @@ ApplicationWindow {
         id: act
         readonly property bool canRevert: mainScreen.editor.canRevert
         function addChannels() { addDlg.open() }
+        function checkChats() { checkDlg.start() }
         function revertGeneral() {
             confirm.ask(backend.s.apply_general_confirm, backend.s.revert_general, function () { backend.applyGeneral() })
         }
@@ -131,6 +132,7 @@ ApplicationWindow {
     AddChannelsDialog { id: addDlg }
     NoticeDialog { id: noticeDlg }
     AccountAlertDialog { id: alertDlg; onClosed: Qt.callLater(act.showNotices) }
+    CheckChatsDialog { id: checkDlg }
     FileDialog {
         id: exportDlg
         fileMode: FileDialog.SaveFile
@@ -153,6 +155,7 @@ ApplicationWindow {
             { title: backend.s.add_channels, run: act.addChannels },
             { title: backend.s.test_saved, run: function () { backend.sendTest() }, enabled: !backend.editor.tooLong && !backend.editor.previewEmpty },
             { title: backend.s.reroll_time, run: act.reroll },
+            { title: backend.s.check_chats, run: act.checkChats },
             { title: backend.s.apply_all_channels, run: act.applyAll, enabled: backend.mode === "detailed" },
             { title: backend.s.revert_general, run: act.revertGeneral, enabled: act.canRevert },
             { title: backend.botEnabled ? backend.s.bot_disable : backend.s.bot_enable, run: function () { backend.toggleBot() } },

@@ -15,7 +15,7 @@ from telethon.tl.types import Channel, Chat, User
 
 from .. import errors
 from ..textfmt import to_tg_html
-from .base import Dialog, MediaFile, Me, QrToken, TelegramGateway
+from .base import ChatCheck, Dialog, MediaFile, Me, QrToken, TelegramGateway
 
 log = logging.getLogger(__name__)
 
@@ -124,6 +124,25 @@ def _can_post(entity) -> str | None:
     return None
 
 
+def chat_check(entity) -> ChatCheck:
+    """Rights from a fresh Chat/Channel object: admins may do everything; others are limited by the chat's
+    default restrictions and by their own (Channel.banned_rights). send_media is the old «no media at all» flag,
+    send_photos/videos/docs the newer granular ones."""
+    if _can_post(entity) is None:
+        return ChatCheck(can_post=False)
+    slow = bool(getattr(entity, "slowmode_enabled", False))
+    if getattr(entity, "creator", False) or getattr(entity, "admin_rights", None):
+        return ChatCheck()  # admins are not limited by the chat's restrictions or slow mode
+    rights = [r for r in (getattr(entity, "banned_rights", None), getattr(entity, "default_banned_rights", None)) if r]
+
+    def banned(*names):
+        return any(getattr(r, n, False) for r in rights for n in names)
+
+    return ChatCheck(text=not banned("send_messages", "send_plain"), photos=not banned("send_media", "send_photos"),
+                     videos=not banned("send_media", "send_videos"), docs=not banned("send_media", "send_docs"),
+                     links=not banned("embed_links"), slow_mode=slow)
+
+
 class TelethonGateway(TelegramGateway):
     def __init__(self, session_path: str, api_id: int, api_hash: str, session_string: str | None = None):
         """session_string: the login decrypted from the password-protected file (kept only in memory)."""
@@ -220,6 +239,11 @@ class TelethonGateway(TelegramGateway):
         except Exception:
             log.info("avatar for %s not loaded", peer_id)
             return False
+
+    @_mapped
+    async def check_chat(self, peer_id):
+        peer = await self._peer(peer_id)
+        return chat_check(await self.client.get_entity(peer))  # a request: the rights are fresh, not cached
 
     @_mapped
     async def send_album(self, peer_id, files: list[MediaFile], caption):

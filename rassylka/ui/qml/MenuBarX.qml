@@ -74,6 +74,7 @@ Rectangle {
             title: backend.s.menu_mailing
             MenuItemX { text: backend.botEnabled ? backend.s.bot_disable : backend.s.bot_enable; onTriggered: backend.toggleBot() }
             MenuItemX { text: backend.s.reroll_time; enabled: backend.schedule.canReroll === true && !backend.schedule.needSelect; onTriggered: root.act.reroll() }
+            MenuItemX { text: backend.s.check_chats; onTriggered: root.act.checkChats() }
         }
         TopMenu {
             title: backend.s.menu_help

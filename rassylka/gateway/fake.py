@@ -6,7 +6,7 @@ import itertools
 import os
 
 from .. import errors
-from .base import Dialog, MediaFile, Me, QrToken, SentLog, TelegramGateway
+from .base import ChatCheck, Dialog, MediaFile, Me, QrToken, SentLog, TelegramGateway
 
 DEMO_DIALOGS = [
     # peer_id, title, kind, members, can_post, has_avatar
@@ -44,6 +44,8 @@ class FakeGateway(TelegramGateway):
         self._password_stage = False
         self.connect_failures = 0  # the next N connects fail as «no network» (startup without internet)
         self.connects = 0
+        self.checks: dict = {}  # peer_id -> ChatCheck or exception for check_chat (default: everything allowed)
+        self.check_requests = 0
 
     async def connect(self):
         self.connects += 1
@@ -121,6 +123,18 @@ class FakeGateway(TelegramGateway):
 
     def export_session(self):
         return "demo-session" if self.authorized else None
+
+    async def check_chat(self, peer_id):
+        self.check_requests += 1
+        c = self.checks.get(peer_id)
+        if isinstance(c, Exception):
+            raise c
+        if c is None and peer_id in self.permanent:  # the demo's «writing forbidden» chat
+            e = self.permanent[peer_id]
+            if isinstance(e, errors.ChatNotFound):
+                raise e
+            return ChatCheck(can_post=False)
+        return c or ChatCheck()
 
     async def get_views(self, peer_id, ids):
         self.views_requests = getattr(self, "views_requests", 0) + 1

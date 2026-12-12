@@ -44,6 +44,18 @@ class SentLog:
     ids: list = field(default_factory=list)
 
 
+@dataclass
+class ChatCheck:
+    """What the account may post in a chat right now, from the rights Telegram gives it there."""
+    can_post: bool = True  # False: read-only for us (not an admin of a channel, writing closed, left)
+    text: bool = True
+    photos: bool = True
+    videos: bool = True
+    docs: bool = True
+    links: bool = True
+    slow_mode: bool = False  # ordinary members may write only once in a while
+
+
 SAVED = "me"  # peer for Saved Messages
 
 
@@ -87,6 +99,10 @@ class TelegramGateway(abc.ABC):
 
     @abc.abstractmethod
     async def delete_messages(self, peer_id, ids: list[int]) -> None: ...
+
+    async def check_chat(self, peer_id) -> ChatCheck:
+        """The account's rights in that chat (asks Telegram afresh). Raises ChatNotFound and the usual errors."""
+        return ChatCheck()
 
     def is_connected(self) -> bool:
         """True while the connection to Telegram is up (as far as the gateway knows)."""

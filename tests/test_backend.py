@@ -168,3 +168,35 @@ def test_editor_marks_a_vanished_file(bk, tmp_path):
     os.remove(bk.repo.attachments("global", 0, None)[0].file_path)  # e.g. an antivirus or a manual clean-up
     bk.refresh_editor()
     assert bk.editor["missing"] == 1 and bk.editor["atts"][0]["missing"]
+
+
+def test_check_chats_reports_what_would_stop_the_post(bk, tmp_path):
+    from rassylka import errors
+    from rassylka.gateway.base import ChatCheck
+    from tests.conftest import add_channels
+    ids = add_channels(bk.repo, 4)
+    peers = [bk.repo.channel(i).tg_peer_id for i in ids]
+    bk.content.set_global_text("Продам кафе, пишите t.me/cafe")
+    src = tmp_path / "cafe.jpg"
+    src.write_bytes(b"x")
+    bk.content.add_file(None, str(src))
+    bk.gw.checks = {peers[0]: ChatCheck(), peers[1]: ChatCheck(photos=False, slow_mode=True),
+                    peers[2]: ChatCheck(can_post=False), peers[3]: errors.ChatNotFound("gone")}
+    asyncio.run(bk._check_chats(pace=0))
+    c = bk.chatCheck
+    rows = {r["id"]: r for r in c["rows"]}
+    assert not c["running"] and c["done"] == 4 and c["bad"] == 2 and c["warn"] == 1
+    assert rows[ids[0]]["level"] == "ok"
+    assert rows[ids[1]]["level"] == "warn" and "фото" in rows[ids[1]]["text"] and rows[ids[1]]["slow"]
+    assert rows[ids[2]]["level"] == "bad" and rows[ids[3]]["level"] == "bad"
+    assert bk.gw.sent == []  # nothing is sent
+
+
+def test_check_chats_stops_on_flood_wait(bk):
+    from rassylka import errors
+    from tests.conftest import add_channels
+    ids = add_channels(bk.repo, 3)
+    bk.gw.checks = {bk.repo.channel(ids[1]).tg_peer_id: errors.FloodWait(seconds=600)}
+    asyncio.run(bk._check_chats(pace=0))
+    c = bk.chatCheck
+    assert c["done"] == 1 and "10" in c["error"] and not c["running"]

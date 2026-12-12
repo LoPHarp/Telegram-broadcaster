@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from PySide6.QtCore import QObject, Property, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
-from .. import autostart, errors, posting, spin, summary
+from .. import autostart, chatcheck, errors, posting, spin, summary
 from ..content import Content
 from ..db import Repo, dt_parse, t_parse, t_str
 from ..engine import Engine
@@ -114,6 +114,7 @@ class Backend(QObject):
     channelGlitch = Signal(int)
     trayMessage = Signal(str)
     accountAlertChanged = Signal()
+    chatCheckChanged = Signal()
 
     def __init__(self, repo: Repo, content: Content, engine: Engine, gw: TelegramGateway | None, data_dir: str,
                  demo: bool = False, api_ok: bool = True, store=None, parent=None):
@@ -172,6 +173,7 @@ class Backend(QObject):
         self._known_errors: dict = {}
         self._engine_task = None
         self._tasks: set = set()
+        self._check: dict = {}  # «Проверить чаты»: progress and rows
         self.keep_awake = KeepAwake()
         self.channels = ListModel(["id", "title", "kind", "avatar", "initials", "color", "enabled", "own", "nextText",
                                    "error", "errorText", "members", "deletePrevious", "sub", "subKind", "group"],
@@ -1849,6 +1851,67 @@ class Backend(QObject):
     def openLink(self, url):
         if url:
             QDesktopServices.openUrl(QUrl(url))
+
+    # ------------------------------------------------------------------ «Проверить чаты»
+    @Property("QVariantMap", notify=chatCheckChanged)
+    def chatCheck(self):
+        return self._check
+
+    @Slot()
+    def checkChats(self):
+        if not self._check.get("running"):
+            self.spawn(self._check_chats())
+
+    def _needs(self, cid) -> set:
+        posts = []
+        for v, t in enumerate(self.content.send_variants(cid)):
+            p = self.content.effective_post(cid, v)
+            p.text = t
+            posts.append(p)
+        return chatcheck.needs(posts)
+
+    async def _check_chats(self, pace: float = 0.4):
+        """Asks Telegram for the account's rights in every chat of the list (nothing is sent) and says, per chat,
+        what would stop the announcement there. One request per chat, at a gentle pace."""
+        chans = sorted(self.repo.channels(), key=lambda c: (not c.enabled, c.kind == "channel"))
+        rows: list[dict] = []
+        self._check = {"running": True, "done": 0, "total": len(chans), "rows": [], "error": "", "bad": 0, "warn": 0}
+        self.chatCheckChanged.emit()
+        for ch in chans:
+            slow = False
+            try:
+                c = await self.gw.check_chat(ch.tg_peer_id)
+                codes = chatcheck.problems(c, self._needs(ch.id))
+                level = "bad" if codes[:1] == ["cant_post"] else "warn" if codes else "ok"
+                text = " ".join(self.t(f"check_{k}") for k in codes) or self.t("check_ok")
+                slow = c.slow_mode
+            except errors.ChatNotFound:
+                level, text = "bad", self.t("check_not_found")
+            except errors.FloodWait as e:
+                self._check["error"] = self.t("check_flood", max(1, round(e.seconds / 60)))
+                break
+            except errors.AccountError as e:
+                self._check["error"] = self.t(f"err_{e.code}")
+                break
+            except errors.NetworkError:
+                self._check["error"] = self.t("check_offline")
+                break
+            except errors.SendError as e:
+                level, text = "bad", self._err_text(e.code, None, str(e))
+            except Exception as e:  # noqa: BLE001 — one odd chat must not stop the whole check
+                log.exception("check of chat %s failed", ch.id)
+                level, text = "warn", self.t("check_unknown", str(e)[:120])
+            rows.append({"id": ch.id, "title": ch.title, "kind": ch.kind, "enabled": bool(ch.enabled),
+                         "avatar": file_url(ch.avatar_path), "initials": initials(ch.title),
+                         "color": color_for(ch.tg_peer_id), "level": level, "text": text,
+                         "slow": self.t("check_slow") if slow else ""})
+            self._check.update(done=len(rows), rows=list(rows), bad=sum(r["level"] == "bad" for r in rows),
+                               warn=sum(r["level"] == "warn" for r in rows))
+            self.chatCheckChanged.emit()
+            await asyncio.sleep(pace)
+        self._check["running"] = False
+        self.chatCheckChanged.emit()
+        log.info("chat check: %s chats, %s with problems", len(rows), self._check["bad"] + self._check["warn"])
 
     # ------------------------------------------------------------------ settings (п.3.4)
     @Property("QVariantMap", notify=settingsChanged)
