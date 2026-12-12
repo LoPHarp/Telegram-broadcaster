@@ -51,7 +51,9 @@ ApplicationWindow {
         function warn(text) { confirm.ask(text, "", null, { info: true, danger: true }) }
         function importSettings() { importDlg.open() }
         function showNotices() {
-            if (backend.notices.length > 0 && win.shown === "main" && !win.shattering && !noticeDlg.opened) noticeDlg.open()
+            if (win.shown !== "main" || win.shattering) return
+            if (backend.accountAlert.show && !alertDlg.opened) alertDlg.open()
+            else if (backend.notices.length > 0 && !noticeDlg.opened && !alertDlg.opened) noticeDlg.open()
         }
         function format(k) { mainScreen.format(k) }
         function logout() {
@@ -81,6 +83,7 @@ ApplicationWindow {
         }
         function onToast(text, kind) { toast.show(text, kind) }
         function onNoticesChanged() { Qt.callLater(act.showNotices) }
+        function onAccountAlertChanged() { Qt.callLater(act.showNotices) }
     }
     Component.onCompleted: { shown = backend.screen; splash.start() }
 
@@ -127,6 +130,7 @@ ApplicationWindow {
 
     AddChannelsDialog { id: addDlg }
     NoticeDialog { id: noticeDlg }
+    AccountAlertDialog { id: alertDlg; onClosed: Qt.callLater(act.showNotices) }
     FileDialog {
         id: exportDlg
         fileMode: FileDialog.SaveFile

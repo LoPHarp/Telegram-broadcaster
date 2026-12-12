@@ -16,7 +16,7 @@ from .db import Repo
 FORMAT = 1
 # machine-specific or runtime values that must not travel to another computer
 SKIP_SETTINGS = {"seen_error_id", "next_send_allowed", "global_schedule_id", "summary_last", "notices_seen",
-                 "session_locked", "autostart", "zoom"}
+                 "session_locked", "autostart", "zoom", "account_alert", "account_alert_seen"}
 SCHEDULE_COLS = ("period_days", "cycle_start", "day_mode", "fixed_day_offset", "last_k_days", "weekdays",
                  "time_mode", "time_fixed", "time_from", "time_to", "dates", "per_day_time", "date_times", "nearest")
 

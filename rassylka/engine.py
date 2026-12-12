@@ -44,6 +44,8 @@ class Engine:
         self._last_tick: datetime | None = None
         self._busy = False
         self._views_at: datetime | None = None
+        # an account problem that stops sending until the user logs in again (auth_lost / account_banned)
+        self.halted: str | None = None
 
     # ---------- helpers
     def notify(self, kind: str = "runs"):
@@ -434,7 +436,7 @@ class Engine:
 
     async def tick(self) -> int | None:
         """Sends at most one due publication. Returns run id or None."""
-        if not self.enabled or self._busy:
+        if not self.enabled or self._busy or self.halted:
             return None
         now = self.now()
         nxt = self._next_allowed()
@@ -497,6 +499,8 @@ class Engine:
                                      original_planned_at=orig or run.planned_at, note="network_retry")
             else:
                 self._fail(run, ch, "network")
+        except errors.AccountError as e:
+            self._account_problem(run, ch, e)
         except errors.SendError as e:
             self._fail(run, ch, e.code, detail=str(e)[:300])
             self._pause_after_send(self.now())
@@ -517,6 +521,29 @@ class Engine:
             self.auto_disable(ch.id, code)
         else:
             self.ensure_planned([ch.id])
+
+    def _account_problem(self, run, ch, e: errors.AccountError):
+        """The account itself cannot post (spam limit, login reset, blocked): the other chats would refuse the same
+        way, and for a spam limit every new attempt makes it worse. Stop everything and tell the user."""
+        detail = str(e)[:300]
+        if isinstance(e, errors.SpamLimited):
+            self.repo.update_run(run.id, status="error", error=e.code, sent_at=None, error_detail=detail)
+            self.repo.update_channel(ch.id, last_status="error", last_error=e.code)
+            self.repo.set("bot_enabled", False)  # the user switches it on again when the account is fine
+            self.ensure_planned([ch.id])
+        else:
+            self.halted = e.code  # the publication stays planned and goes out after a new login
+        self.repo.set("account_alert", json.dumps({"code": e.code, "at": dt_str(self.now()), "detail": detail,
+                                                   "chat": ch.title}, ensure_ascii=False))
+        log.warning("account problem %s while posting to %s: %s", e.code, ch.id, detail)
+        self.notify("account")
+
+    def account_alert(self) -> dict | None:
+        try:
+            a = json.loads(self.repo.get("account_alert") or "null")
+        except ValueError:
+            return None
+        return a if isinstance(a, dict) and a.get("code") else None
 
     def auto_disable(self, cid, code):
         """The chat keeps refusing the same way: stop wasting attempts on it until the user switches it on again."""
@@ -580,6 +607,7 @@ class Engine:
         return runs[0] if runs else None
 
     async def run_forever(self):
+        self.halted = None  # started after a (new) login
         if self.enabled:
             self.handle_missed()
         self.ensure_planned()

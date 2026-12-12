@@ -92,6 +92,8 @@ DEFAULTS = {
     "blackout": "[]",  # [{"from": "2026-12-31", "to": "2027-01-02"}]
     "notices_seen": "0",  # max channel auto-disable notice acknowledged (unix time)
     "session_locked": "0",
+    "account_alert": "",  # JSON {code, at, detail, chat}: the last time Telegram refused the account itself
+    "account_alert_seen": "",  # «at» of the alert the user has already read
 }
 
 ACTIVE = ("planned", "rescheduled")

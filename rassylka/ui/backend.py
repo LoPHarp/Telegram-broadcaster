@@ -110,6 +110,7 @@ class Backend(QObject):
     noticesChanged = Signal()
     channelGlitch = Signal(int)
     trayMessage = Signal(str)
+    accountAlertChanged = Signal()
 
     def __init__(self, repo: Repo, content: Content, engine: Engine, gw: TelegramGateway | None, data_dir: str,
                  demo: bool = False, api_ok: bool = True, store=None, parent=None):
@@ -129,6 +130,8 @@ class Backend(QObject):
         self._screen = "login"
         self._login_state = "connecting"
         self._login_error = ""
+        self._login_notice = ""  # why the login screen is back (the login was reset, the account was blocked)
+        self._relogin_task = None
         self._qr_url = ""
         self._qr_seq = 0
         self._password_future: asyncio.Future | None = None
@@ -208,6 +211,8 @@ class Backend(QObject):
     def _on_engine(self, kind):
         if kind == "auto_disabled":
             QTimer.singleShot(0, self._announce_disabled)
+        elif kind == "account":
+            QTimer.singleShot(0, self._on_account_problem)
         if not self._refresh_pending:
             self._refresh_pending = True
             QTimer.singleShot(0, self.refresh_all)
@@ -262,6 +267,10 @@ class Backend(QObject):
     @Property(str, notify=loginChanged)
     def loginError(self):
         return self._login_error
+
+    @Property(str, notify=loginChanged)
+    def loginNotice(self):
+        return self._login_notice
 
     @Property(str, notify=loginChanged)
     def qrSource(self):
@@ -500,7 +509,11 @@ class Backend(QObject):
 
     async def _logged_in(self, animated: bool):
         me = await self.gw.get_me()
+        prev = self.repo.account()
+        if prev and prev.tg_user_id and prev.tg_user_id != me.id and self.repo.channels():
+            QTimer.singleShot(1500, lambda: self.toast.emit(self.t("account_changed"), "error"))
         self.repo.save_account(me.id, me.name, me.premium, "")
+        self._login_notice = ""
         self.engine.premium = me.premium
         av = os.path.join(self.avatars_dir, "me.jpg")
         av_png = os.path.join(self.avatars_dir, "me_sq.png")
@@ -535,6 +548,63 @@ class Backend(QObject):
         self.set_screen("login")
         self._set_login("connecting")
         await self._qr_loop()
+
+    # ------------------------------------------------------------------ the account itself is refused
+    def _on_account_problem(self):
+        alert = self.engine.account_alert()
+        if not alert:
+            return
+        if alert["code"] in ("auth_lost", "account_banned"):
+            if self._relogin_task is None or self._relogin_task.done():
+                self._relogin_task = self.spawn(self._relogin(alert["code"]))
+            return
+        self.update_power()
+        self.refresh_all()
+        self.accountAlertChanged.emit()
+        self.trayMessage.emit(self.t(f"tray_{alert['code']}"))
+
+    async def _relogin(self, code):
+        """The login is no longer valid: back to the QR screen with an explanation. Chats and plans stay."""
+        if self._engine_task:
+            self._engine_task.cancel()
+            self._engine_task = None
+        old = self.gw
+        try:
+            await old.logout()  # Telethon: fails quietly when the key is already revoked
+        except Exception:
+            log.info("logout after a lost login failed", exc_info=True)
+        if self.store:
+            try:
+                await old.close()
+            except Exception:
+                pass
+            self.set_gateway(self.store.forget())  # the old session file is useless now
+            self.sessionChanged.emit()
+        self.update_power(force_off=True)
+        self._login_notice = self.t(f"relogin_{code}")
+        self.trayMessage.emit(self._login_notice)
+        self._qr_url = ""
+        self.set_screen("login")
+        self._set_login("connecting")
+        await self._qr_loop()
+
+    @Property("QVariantMap", notify=accountAlertChanged)
+    def accountAlert(self):
+        a = self.engine.account_alert()
+        if not a or a["code"] in ("auth_lost", "account_banned") or (a.get("at") or "") <= self.repo.get("account_alert_seen"):
+            return {"show": False}
+        when = dt_parse(a["at"])
+        k = f"alert_{a['code']}"
+        return {"show": True, "code": a["code"], "title": self.t(f"{k}_title"),
+                "intro": self.t(f"{k}_intro", a.get("chat") or "", self._when_long(when)),
+                "why": self.t(f"{k}_why"), "what": self.t(f"{k}_what"), "tech": a.get("detail") or a["code"]}
+
+    @Slot()
+    def ackAccountAlert(self):
+        a = self.engine.account_alert()
+        if a:
+            self.repo.set("account_alert_seen", a.get("at") or "")
+        self.accountAlertChanged.emit()
 
     # ------------------------------------------------------------------ avatars (п.3.2)
     def _avatar_path(self, peer):

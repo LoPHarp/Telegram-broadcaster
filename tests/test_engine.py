@@ -302,3 +302,37 @@ def test_media_rejected_by_telegram_is_its_own_error(engine, repo, content, cloc
     run(engine.tick())
     r = repo.runs(cid, ("error",))[0]
     assert r.error == "media_invalid" and repo.channel(cid).fail_streak == 0
+
+
+# ---- the account itself is refused (not one chat): stop everything
+def test_spam_limit_stops_the_whole_mailing(engine, repo, content, clock, gw):
+    a, b = setup(engine, repo, content, 2)
+    gw.permanent[repo.channel(a).tg_peer_id] = errors.SpamLimited("PEER_FLOOD")
+    gw.permanent[repo.channel(b).tg_peer_id] = errors.SpamLimited("PEER_FLOOD")
+    clock.t = planned(repo)[-1]
+    run(engine.tick())
+    assert not engine.enabled  # switched off: every next attempt would make the limit worse
+    errs = repo.runs(statuses=("error",))
+    assert len(errs) == 1 and errs[0].error == "spam_limited"
+    assert repo.channel(errs[0].channel_id).fail_streak == 0  # not the chat's fault
+    alert = engine.account_alert()
+    assert alert["code"] == "spam_limited" and "PEER_FLOOD" in alert["detail"]
+    clock.t += timedelta(hours=1)
+    assert run(engine.tick()) is None  # nothing else goes out
+    assert gw.sent == []
+
+
+def test_lost_login_halts_without_losing_the_publication(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    r = _due(engine, repo, clock)
+    gw.failures[repo.channel(cid).tg_peer_id] = [errors.AuthLost("AUTH_KEY_UNREGISTERED")]
+    events = []
+    engine.listeners.append(events.append)
+    run(engine.tick())
+    assert engine.halted == "auth_lost" and "account" in events
+    assert repo.run(r.id).status == "planned"  # still waits for its turn
+    assert engine.enabled  # the user's switch is left as it was
+    assert run(engine.tick()) is None
+    engine.halted = None  # a new login (run_forever starts again and clears it)
+    run(engine.tick())
+    assert repo.run(r.id).status == "sent"

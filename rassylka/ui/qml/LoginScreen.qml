@@ -28,6 +28,15 @@ Item {
                        color: Theme.text; font.pixelSize: 16; font.weight: Font.DemiBold; font.family: Theme.font
                        anchors.verticalCenter: parent.verticalCenter }
             }
+            // why the login screen is back: the login was reset from the phone, the account was blocked
+            Rectangle {
+                visible: backend.loginNotice !== ""
+                width: parent.width; implicitHeight: noticeText.implicitHeight + 16
+                radius: Theme.radius; color: "transparent"; border.color: Theme.warnBorder
+                Text { id: noticeText; anchors.fill: parent; anchors.margins: 8; wrapMode: Text.WordWrap
+                       text: backend.loginNotice; color: Theme.warn; font.pixelSize: Theme.fsSmall; font.family: Theme.font
+                       lineHeight: 1.15 }
+            }
             Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: 232; height: 232; radius: Theme.radius; color: Theme.bg; border.color: Theme.border
