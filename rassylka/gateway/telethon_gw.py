@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import datetime as _dt
+import errno
 import functools
 import logging
+import socket
 
 from telethon import TelegramClient, utils
 from telethon import errors as te
@@ -16,14 +18,70 @@ from .base import Dialog, MediaFile, Me, QrToken, TelegramGateway
 
 log = logging.getLogger(__name__)
 
-_FORBIDDEN = tuple(getattr(te, n) for n in (
+def _errs(*names):
+    """Telethon error classes by name; names missing in this Telethon version are skipped."""
+    return tuple(getattr(te, n) for n in names if hasattr(te, n))
+
+
+_FORBIDDEN = _errs(
     "ChatWriteForbiddenError", "ChatAdminRequiredError", "ChatRestrictedError", "ChatSendMediaForbiddenError",
     "ChatSendPhotosForbiddenError", "ChatSendVideosForbiddenError", "ChatSendDocsForbiddenError",
-    "ChatSendPlainForbiddenError", "ChatGuestSendForbiddenError", "ChatForbiddenError",
-) if hasattr(te, n))
-_NOT_FOUND = tuple(getattr(te, n) for n in (
-    "ChannelPrivateError", "ChannelInvalidError", "PeerIdInvalidError", "ChatIdInvalidError", "ChannelPublicGroupNaError",
-) if hasattr(te, n))
+    "ChatSendPlainForbiddenError", "ChatGuestSendForbiddenError", "ChatForbiddenError", "ChatSendGifsForbiddenError",
+    "TopicClosedError")
+_NOT_FOUND = _errs("ChannelPrivateError", "ChannelInvalidError", "PeerIdInvalidError", "ChatIdInvalidError",
+                   "ChannelPublicGroupNaError", "TopicDeletedError")
+# the account itself is limited: every other chat would refuse the same way (stop the whole mailing).
+# USER_BANNED_IN_CHANNEL is what a spam-limited account gets in public groups (Telegram Desktop shows
+# «you are restricted from posting to public groups» with a link to @SpamBot for it), not a ban by one admin —
+# an admin's ban comes as CHAT_WRITE_FORBIDDEN / CHANNEL_PRIVATE.
+_SPAM = _errs("PeerFloodError", "UserRestrictedError", "UserBannedInChannelError")
+_ACCOUNT_GONE = _errs("UserDeactivatedBanError", "UserDeactivatedError")
+_AUTH_LOST = _errs("AuthKeyUnregisteredError", "SessionRevokedError", "SessionExpiredError", "AuthKeyInvalidError",
+                   "AuthKeyDuplicatedError")
+_TOO_LONG = _errs("MessageTooLongError", "MediaCaptionTooLongError")
+_BAD_MEDIA = _errs("MediaInvalidError", "PhotoInvalidDimensionsError", "ImageProcessFailedError", "PhotoExtInvalidError",
+                   "PhotoInvalidError", "FilePartsInvalidError", "FilePartTooBigError", "FilePartsMissingError",
+                   "MediaEmptyError", "WebpageMediaEmptyError", "PhotoSaveFileInvalidError", "VideoContentTypeInvalidError")
+# OSError numbers that mean «no connection» (the rest — disk, rights, missing files — are not about the network)
+_NET_ERRNO = {getattr(errno, n) for n in (
+    "ENETUNREACH", "ENETDOWN", "ENETRESET", "EHOSTUNREACH", "EHOSTDOWN", "ECONNREFUSED", "ECONNRESET", "ECONNABORTED",
+    "ETIMEDOUT", "EPIPE", "ENOTCONN", "ESHUTDOWN", "EADDRNOTAVAIL") if hasattr(errno, n)}
+_NET_ERRNO |= {10050, 10051, 10052, 10053, 10054, 10057, 10060, 10061, 10064, 10065}  # the same on Windows (WSAE*)
+
+
+def map_error(e: BaseException) -> errors.SendError | None:
+    """The app's error for a Telethon / OS exception; None when it is something else (a bug, not Telegram)."""
+    if isinstance(e, errors.SendError):
+        return e
+    if isinstance(e, (te.FloodWaitError, getattr(te, "FloodPremiumWaitError", te.FloodWaitError))):
+        return errors.FloodWait(str(e), seconds=e.seconds)
+    if isinstance(e, te.SlowModeWaitError):
+        return errors.SlowMode(str(e), seconds=e.seconds)
+    if isinstance(e, _SPAM):
+        return errors.SpamLimited(str(e))
+    if isinstance(e, _ACCOUNT_GONE):
+        return errors.AccountBanned(str(e))
+    if isinstance(e, _AUTH_LOST) or isinstance(e, te.UnauthorizedError):
+        return errors.AuthLost(str(e))
+    if isinstance(e, _FORBIDDEN):
+        return errors.WriteForbidden(str(e))
+    if isinstance(e, _NOT_FOUND):
+        return errors.ChatNotFound(str(e))
+    if isinstance(e, _TOO_LONG):
+        return errors.TooLong(str(e))
+    if isinstance(e, _BAD_MEDIA):
+        return errors.MediaInvalid(str(e))
+    if isinstance(e, te.ForbiddenError):  # 403 that this Telethon does not know by name: «you may not write here»
+        return errors.WriteForbidden(str(e))
+    if isinstance(e, (te.ServerError, te.TimedOutError)):  # Telegram's side is busy: try again later
+        return errors.NetworkError(str(e))
+    if isinstance(e, (FileNotFoundError, IsADirectoryError)):
+        return errors.FileMissing(str(e))
+    if isinstance(e, (ConnectionError, asyncio.TimeoutError, TimeoutError, socket.gaierror)):
+        return errors.NetworkError(str(e))
+    if isinstance(e, OSError) and (e.errno in _NET_ERRNO or getattr(e, "winerror", None) in _NET_ERRNO):
+        return errors.NetworkError(str(e))
+    return None
 
 
 def _mapped(fn):
@@ -31,22 +89,11 @@ def _mapped(fn):
     async def wrapper(self, *a, **kw):
         try:
             return await fn(self, *a, **kw)
-        except errors.SendError:
-            raise
-        except te.FloodWaitError as e:
-            raise errors.FloodWait(str(e), seconds=e.seconds)
-        except te.SlowModeWaitError as e:
-            raise errors.SlowMode(str(e), seconds=e.seconds)
-        except te.UserBannedInChannelError as e:
-            raise errors.Banned(str(e))
-        except _FORBIDDEN as e:
-            raise errors.WriteForbidden(str(e))
-        except _NOT_FOUND as e:
-            raise errors.ChatNotFound(str(e))
-        except ValueError as e:  # entity cannot be resolved
-            raise errors.ChatNotFound(str(e))
-        except (ConnectionError, OSError, asyncio.TimeoutError) as e:
-            raise errors.NetworkError(str(e))
+        except Exception as e:
+            mapped = map_error(e)
+            if mapped is None or mapped is e:
+                raise
+            raise mapped from e
     return wrapper
 
 
@@ -146,15 +193,23 @@ class TelethonGateway(TelegramGateway):
         return self._usernames.get(peer_id)
 
     async def _peer(self, peer_id):
+        await self.connect()  # Telethon gives up reconnecting after a few tries: connect again before sending
         if peer_id == "me":
             return "me"
         try:
             return await self.client.get_input_entity(peer_id)
         except ValueError:
+            pass
+        try:
             if not self._dialogs_loaded:
                 await self.client.get_dialogs()
                 self._dialogs_loaded = True
             return await self.client.get_input_entity(peer_id)
+        except ValueError as e:  # the chat is not among the dialogs any more (left, deleted, kicked)
+            raise errors.ChatNotFound(str(e)) from e
+
+    def is_connected(self) -> bool:
+        return self.client.is_connected()
 
     async def download_avatar(self, peer_id, dest):
         try:

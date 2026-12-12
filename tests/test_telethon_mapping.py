@@ -1,5 +1,6 @@
 """п.9 — Telethon exceptions are mapped onto app errors (no network involved)."""
 import asyncio
+import errno
 
 import pytest
 from telethon import errors as te
@@ -22,15 +23,40 @@ class Dummy:
     (te.SlowModeWaitError(request=None, capture=300), errors.SlowMode, 300),
     (te.ChatWriteForbiddenError(request=None), errors.WriteForbidden, 0),
     (te.ChatAdminRequiredError(request=None), errors.WriteForbidden, 0),
-    (te.UserBannedInChannelError(request=None), errors.Banned, 0),
     (te.ChannelPrivateError(request=None), errors.ChatNotFound, 0),
-    (ValueError("Could not find the input entity"), errors.ChatNotFound, 0),
     (ConnectionError("offline"), errors.NetworkError, 0),
+    (OSError(errno.ENETUNREACH, "Network is unreachable"), errors.NetworkError, 0),
+    (te.ServerError(request=None, message="RPC_CALL_FAIL", code=500), errors.NetworkError, 0),
+    # the account, not the chat: the whole mailing has to stop
+    (te.PeerFloodError(request=None), errors.SpamLimited, 0),
+    (te.UserRestrictedError(request=None), errors.SpamLimited, 0),
+    (te.UserBannedInChannelError(request=None), errors.SpamLimited, 0),
+    (te.AuthKeyUnregisteredError(request=None), errors.AuthLost, 0),
+    (te.SessionRevokedError(request=None), errors.AuthLost, 0),
+    (te.UserDeactivatedBanError(request=None), errors.AccountBanned, 0),
+    (te.MediaCaptionTooLongError(request=None), errors.TooLong, 0),
+    (te.PhotoInvalidDimensionsError(request=None), errors.MediaInvalid, 0),
+    (FileNotFoundError(2, "No such file", "/x/a.jpg"), errors.FileMissing, 0),
 ])
 def test_mapping(exc, expected, seconds):
     with pytest.raises(expected) as ei:
         asyncio.run(Dummy(exc).go())
     assert ei.value.seconds == seconds
+
+
+@pytest.mark.parametrize("exc", [
+    ValueError("some bug far from Telegram"),  # used to become «chat not found» and could switch a good chat off
+    OSError(errno.ENOSPC, "No space left on device"),  # used to become «no network» and retry all day
+    PermissionError(13, "Permission denied"),
+])
+def test_unrelated_errors_are_not_disguised(exc):
+    with pytest.raises(type(exc)):
+        asyncio.run(Dummy(exc).go())
+
+
+def test_account_errors_are_flagged():
+    assert errors.SpamLimited().account and errors.AuthLost().account and errors.AccountBanned().account
+    assert not errors.WriteForbidden().account and not errors.NetworkError().account
 
 
 def test_gateway_constructs_without_network(tmp_path):

@@ -278,3 +278,27 @@ def test_send_test_to_saved_messages(engine, repo, content, gw):
     (cid,) = setup(engine, repo, content, 1)
     run(engine.send_test(cid))
     assert gw.sent[-1].peer_id == "me" and gw.sent[-1].text == "Продам кафе"
+
+
+def test_missing_attachment_is_reported_by_name(engine, repo, content, clock, gw, make_file):
+    (cid,) = setup(engine, repo, content, 1)
+    content.add_file(None, make_file("фото.jpg"))
+    att = repo.attachments("global", 0)[0]
+    import os
+    os.remove(att.file_path)  # the copy in the app folder is gone (deleted by hand, disk cleaned…)
+    _due(engine, repo, clock)
+    run(engine.tick())
+    r = repo.runs(cid, ("error",))[0]
+    assert r.error == "file_missing" and "фото.jpg" in r.error_detail
+    assert gw.sent == []
+    assert repo.channel(cid).fail_streak == 0  # not the chat's fault: never switches the chat off
+    assert repo.active_runs(cid)  # the next cycle is planned
+
+
+def test_media_rejected_by_telegram_is_its_own_error(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    gw.failures[repo.channel(cid).tg_peer_id] = [errors.MediaInvalid("PHOTO_INVALID_DIMENSIONS")]
+    _due(engine, repo, clock)
+    run(engine.tick())
+    r = repo.runs(cid, ("error",))[0]
+    assert r.error == "media_invalid" and repo.channel(cid).fail_streak == 0

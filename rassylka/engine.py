@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import random
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta
@@ -456,6 +457,9 @@ class Engine:
             n, lim, ok = check(post, self.premium)
             if not ok:
                 raise errors.TooLong(f"{n}/{lim}")
+            missing = [a for a in post.attachments if not os.path.isfile(a.path)]
+            if missing:  # say which file, instead of a half-sent post or Telethon's «no such file»
+                raise errors.FileMissing(", ".join(a.name or os.path.basename(a.path) for a in missing))
             note = None
             if self.content.detailed and ch.delete_previous:
                 prev = self.repo.last_sent(ch.id)

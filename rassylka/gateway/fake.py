@@ -42,9 +42,14 @@ class FakeGateway(TelegramGateway):
         self._ids = itertools.count(1000)
         self._qr_n = 0
         self._password_stage = False
+        self.connect_failures = 0  # the next N connects fail as «no network» (startup without internet)
+        self.connects = 0
 
     async def connect(self):
-        pass
+        self.connects += 1
+        if self.connect_failures > 0:
+            self.connect_failures -= 1
+            raise errors.NetworkError("offline")
 
     async def is_authorized(self):
         return self.authorized

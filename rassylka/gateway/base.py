@@ -88,6 +88,10 @@ class TelegramGateway(abc.ABC):
     @abc.abstractmethod
     async def delete_messages(self, peer_id, ids: list[int]) -> None: ...
 
+    def is_connected(self) -> bool:
+        """True while the connection to Telegram is up (as far as the gateway knows)."""
+        return True
+
     def export_session(self) -> str | None:
         """The login as a string (to keep it encrypted); None when there is no login."""
         return None
