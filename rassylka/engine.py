@@ -330,6 +330,8 @@ class Engine:
                     if part != "all":
                         continue
                     n, s2 = self.next_cycle(chs[0], s, not_before), s
+                    if n is None:  # no window left at all (only past days picked): the old plan stays
+                        continue
                 for r in old[n0]:
                     self.repo.ex("DELETE FROM run WHERE id=?", r.id)
                 self.rng.shuffle(chs)
@@ -345,6 +347,8 @@ class Engine:
                     if part != "all" and runs:
                         continue
                     n = self.next_cycle(ch, s, not_before)
+                    if n is None:
+                        continue
                 s2 = self._reroll_schedule(s, n, runs, part)
                 if s2 is None or not window_intervals(s2, n, not_before):
                     continue
