@@ -249,3 +249,26 @@ def test_stats_screen_numbers_and_jump_to_chat(bk):
     assert bk.stats["period"] == "all"
     bk.showChannel(b)
     assert bk.activeTab != "stats"
+
+
+def test_templates_save_and_insert_from_the_editor(bk, tmp_path):
+    bk.editText("Сдаю квартиру\nНедорого")
+    d = bk.templateDraft()
+    assert d["name"] == "Сдаю квартиру" and d["variant"] == 1 and not d["empty"]
+    toasts = []
+    bk.toast.connect(lambda t, k: toasts.append(t))
+    bk.saveTemplate("")
+    (t,) = bk.templates
+    assert t["name"] == "Сдаю квартиру" and t["preview"] == "Сдаю квартиру Недорого" and "сохранён" in t["when"]
+    assert bk.templateExists("сдаю квартиру") and not bk.templateExists("")
+    bk.editText("Другой текст")
+    bk.applyTemplate(t["id"], True)  # as a new variant: variant 1 untouched
+    assert bk.editor["variants"] == 2 and bk.editor["variant"] == 1 and bk.editor["text"] == "Сдаю квартиру\nНедорого"
+    assert bk.content.variants(None)[0][0] == "Другой текст"
+    bk.setVariant(0)
+    bk.applyTemplate(t["id"], False)
+    assert bk.editor["text"] == "Сдаю квартиру\nНедорого" and "вставлялся" in bk.templates[0]["when"]
+    assert any("вставлен в вариант 1" in x for x in toasts)
+    assert bk.renameTemplate(t["id"], "Аренда") and bk.templates[0]["name"] == "Аренда"
+    bk.deleteTemplate(t["id"])
+    assert bk.templates == []

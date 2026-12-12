@@ -132,6 +132,7 @@ Item {
                                     anchors.fill: parent
                                     onRevertRequested: root.act.revertGeneral()
                                     onRemoveVariantRequested: (i) => root.act.removeVariant(i)
+                                    onTemplatesRequested: root.act.templates(false)
                                 }
                             }
                             Island {

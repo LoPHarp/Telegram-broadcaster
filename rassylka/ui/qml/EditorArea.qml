@@ -7,6 +7,7 @@ Item {
     id: root
     signal revertRequested()
     signal removeVariantRequested(int idx)
+    signal templatesRequested()
     readonly property var ed: backend.editor
     readonly property bool detailed: backend.mode === "detailed"
     readonly property bool canRevert: detailed && ed.canRevert === true
@@ -138,6 +139,13 @@ Item {
                 }
                 Item { width: 6; height: 1 }
                 InfoTip { size: 14; text: backend.s.variants_i; anchors.verticalCenter: parent.verticalCenter }
+            }
+            // saved announcements: save this variant / put a saved one here
+            Btn {
+                anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                kind: "ghost"; icon: "bookmark"; text: sheets.width > 560 ? backend.s.tpl_btn : ""
+                compact: sheets.width <= 560; tip: backend.s.tpl_btn_i
+                onClicked: root.templatesRequested()
             }
         }
         // ── 2. pictures of this variant: own or «as in variant N»

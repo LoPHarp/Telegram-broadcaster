@@ -117,6 +117,7 @@ class Backend(QObject):
     accountAlertChanged = Signal()
     chatCheckChanged = Signal()
     statsChanged = Signal()
+    templatesChanged = Signal()
 
     def __init__(self, repo: Repo, content: Content, engine: Engine, gw: TelegramGateway | None, data_dir: str,
                  demo: bool = False, api_ok: bool = True, store=None, parent=None):
@@ -178,6 +179,7 @@ class Backend(QObject):
         self._check: dict = {}  # «Проверить чаты»: progress and rows
         self._stats: dict = {}
         self._report: dict = {}  # «Статистика» screen
+        self._templates: list = []
         self._stats_period = "30"
         self._stats_channel = 0
         self.keep_awake = KeepAwake()
@@ -731,6 +733,7 @@ class Backend(QObject):
         self.refresh_status()
         if "stats" in self._tabs:
             self.refresh_stats()
+        self.refresh_templates()
         self.settingsChanged.emit()
         self.tabsChanged.emit()
         self.noticesChanged.emit()
@@ -1942,6 +1945,77 @@ class Backend(QObject):
     def openLink(self, url):
         if url:
             QDesktopServices.openUrl(QUrl(url))
+
+    # ------------------------------------------------------------------ шаблоны объявлений
+    @Property("QVariantList", notify=templatesChanged)
+    def templates(self):
+        return self._templates
+
+    def refresh_templates(self):
+        from ..textfmt import to_plain
+        out = []
+        for t in self.repo.templates():
+            files = self.repo.attachments("template", t.id)
+            plain = " ".join(to_plain(t.text).split())
+            when = dt_parse(t.used_at or t.created_at) if (t.used_at or t.created_at) else None
+            out.append({"id": t.id, "name": t.name, "preview": plain[:160] + ("…" if len(plain) > 160 else ""),
+                        "files": len(files), "filesText": self.plural("tpl_files", len(files)) if files else "",
+                        "thumb": next((QUrl.fromLocalFile(a.file_path).toString() for a in files
+                                       if a.kind == "photo" and os.path.isfile(a.file_path)), ""),
+                        "when": self.t("tpl_used" if t.used_at else "tpl_created", when.strftime("%d.%m.%Y")) if when else "",
+                        "empty": not plain and not files})
+        if out != self._templates:
+            self._templates = out
+            self.templatesChanged.emit()
+
+    @Slot(result="QVariantMap")
+    def templateDraft(self):
+        """What «Сохранить как шаблон» starts from: the suggested name and what goes in."""
+        cid = self._editor_cid()
+        texts = self.content.variants(cid or None)[0]
+        text = texts[min(self._variant, len(texts) - 1)]
+        files, _ = self.content.attachments_for(cid or None, self._variant)
+        return {"name": self.content.default_template_name(text), "variant": self._variant + 1,
+                "variants": len(texts), "files": len(files), "empty": not text.strip() and not files}
+
+    @Slot(str, result=bool)
+    def templateExists(self, name):
+        return self.repo.template_by_name(name) is not None if name.strip() else False
+
+    @Slot(str)
+    def saveTemplate(self, name):
+        cid = self._editor_cid()
+        tid = self.content.save_template(name, cid or None, self._variant)
+        self.refresh_templates()
+        t = self.repo.template(tid)
+        self.toast.emit(self.t("tpl_saved", t.name), "info")
+
+    @Slot(int, bool)
+    def applyTemplate(self, tid, as_new):
+        """Into the variant open now (replacing its text and files) or into a new variant."""
+        t = self.repo.template(tid)
+        if t is None:
+            return
+        cid = self._editor_cid()
+        if as_new:
+            self._variant = self.content.add_variant(cid or None, None)
+        self.content.apply_template(tid, cid or None, self._variant)
+        self.refresh_templates()
+        self.refresh_editor()
+        self.editorReset.emit()
+        self.refresh_channels()
+        self.toast.emit(self.t("tpl_applied", t.name, self._variant + 1), "info")
+
+    @Slot(int, str, result=bool)
+    def renameTemplate(self, tid, name):
+        ok = self.content.rename_template(tid, name)
+        self.refresh_templates()
+        return ok
+
+    @Slot(int)
+    def deleteTemplate(self, tid):
+        self.content.delete_template(tid)
+        self.refresh_templates()
 
     # ------------------------------------------------------------------ статистика
     @Property("QVariantMap", notify=statsChanged)

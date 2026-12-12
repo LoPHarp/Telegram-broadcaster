@@ -56,6 +56,9 @@ Rectangle {
             MenuItemX { text: backend.s.fmt_italic; shortcutText: "Ctrl+I"; onTriggered: root.act.format("italic") }
             MenuItemX { text: backend.s.fmt_link; onTriggered: root.act.format("link") }
             MenuSep { }
+            MenuItemX { text: backend.s.tpl_menu; onTriggered: root.act.templates(false) }
+            MenuItemX { text: backend.s.tpl_save_cmd; onTriggered: root.act.templates(true) }
+            MenuSep { }
             MenuItemX { text: backend.s.revert_general; enabled: root.act.canRevert; onTriggered: root.act.revertGeneral() }
             MenuItemX { text: backend.s.apply_all_channels; enabled: backend.mode === "detailed"; onTriggered: root.act.applyAll() }
         }

@@ -630,3 +630,72 @@ def test_installer_version_matches_the_program():
     from rassylka import __version__
     iss = (pathlib.Path(__file__).parent.parent / "installer" / "rassylka.iss").read_text(encoding="utf-8-sig")
     assert re.search(r'#define AppVersion "([^"]+)"', iss).group(1) == __version__
+
+
+# ---------------------------------------------------------------- templates
+def test_template_saves_text_and_files_and_goes_into_a_variant(tmp_path, make_file):
+    from rassylka.content import Content
+    repo = Repo(":memory:")
+    c = Content(repo, str(tmp_path / "f"))
+    repo.set("mode", "detailed")
+    cid = repo.add_channel(-1001, "Чат", "group", 50)
+    c.set_global_text("**Сдаётся** вилла у моря\nЗвоните")
+    c.add_file(None, make_file("villa.jpg", 40))
+    assert Content.default_template_name(c.variants(None)[0][0]) == "Сдаётся вилла у моря"
+    tid = c.save_template("", None, 0)
+    (t,) = repo.templates()
+    assert t.name == "Сдаётся вилла у моря" and t.text.startswith("**Сдаётся**")
+    (ta,) = repo.attachments("template", tid)
+    # the general text changes, its picture is removed: the template keeps both (and the file stays on disk)
+    c.set_global_text("Другое")
+    c.remove_file(None, repo.attachments("global", 0)[0].id)
+    assert os.path.isfile(ta.file_path)
+    # into variant 2 of the chat: text and pictures replaced there, variant 1 untouched
+    c.add_variant(cid, None)
+    assert c.apply_template(tid, cid, 1)
+    assert c.variants(cid)[0] == ["Другое", "**Сдаётся** вилла у моря\nЗвоните"]
+    assert [a.name for a in c.attachments_for(cid, 1)[0]] == ["villa.jpg"] and c.attachments_for(cid, 0)[0] == []
+    assert repo.template(tid).uses == 1 and repo.template(tid).used_at
+    # same name → replaced, not doubled; rename refuses a taken name
+    c.save_template("Сдаётся вилла у моря", None, 0)
+    (t,) = repo.templates()
+    assert t.text == "Другое" and repo.attachments("template", t.id) == []
+    t2 = c.save_template("Второй", cid, 1)
+    assert not c.rename_template(t2, "сдаётся вилла у моря") and c.rename_template(t2, "Вилла")
+    # the chat still uses the file; deleting the template does not remove it
+    c.delete_template(t2)
+    assert [x.name for x in repo.templates()] == ["Сдаётся вилла у моря"] and os.path.isfile(ta.file_path)
+    assert c.apply_template(9999, None, 0) is False
+
+
+def test_template_into_general_variant_that_used_other_pictures(tmp_path, make_file):
+    from rassylka.content import Content
+    repo = Repo(":memory:")
+    c = Content(repo, str(tmp_path / "f"))
+    c.set_global_text("Первый")
+    c.add_file(None, make_file("one.jpg", 10))
+    c.add_variant(None)  # variant 2 shows the pictures of variant 1
+    tid = c.save_template("Пустой без файлов", None, 0)
+    for a in repo.attachments("template", tid):
+        repo.remove_attachment(a.id)
+    c.apply_template(tid, None, 1)
+    assert c.attachments_for(None, 1)[0] == [] and [a.name for a in c.attachments_for(None, 0)[0]] == ["one.jpg"]
+    assert c.variants(None)[0] == ["Первый", "Первый"]
+
+
+def test_backup_carries_templates(tmp_path, make_file):
+    from rassylka import backup
+    from rassylka.content import Content
+    a = Repo(":memory:")
+    ca = Content(a, str(tmp_path / "a"))
+    ca.set_global_text("Текст шаблона")
+    ca.add_file(None, make_file("p.jpg", 25))
+    ca.save_template("Мой шаблон", None, 0)
+    path = backup.export(a, str(tmp_path / "copy"))
+    b = Repo(":memory:")
+    Content(b, str(tmp_path / "b")).save_template("Старый", None, 0)
+    backup.restore(b, str(tmp_path / "b"), path)
+    (t,) = b.templates()
+    assert t.name == "Мой шаблон" and t.text == "Текст шаблона"
+    (f,) = b.attachments("template", t.id)
+    assert os.path.getsize(f.file_path) == 25

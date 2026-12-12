@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import shutil
 import uuid
+from datetime import datetime
 
 from . import spin
-from .db import Repo
+from .db import Repo, dt_str
 from .gateway.base import MediaFile
 from .posting import Post, classify
 from .textfmt import to_plain, visible_len
@@ -434,6 +436,72 @@ class Content:
             if attachments:
                 self.repo.clear_attachments("channel", ch.id)
                 self.repo.update_channel(ch.id, has_own_attachments=0)
+
+    # ---- templates: a saved announcement (text + files) to put into any variant later.
+    # A template's files are attachment rows of owner 'template' pointing to the same stored files,
+    # so a file stays on disk while a template still uses it.
+    @staticmethod
+    def default_template_name(text: str) -> str:
+        line = next((ln.strip() for ln in to_plain(text).splitlines() if ln.strip()), "")
+        line = re.sub(r"^[^\w«\"(]+", "", line)  # leading emoji, bullets
+        return (line[:40].rstrip() + "…") if len(line) > 40 else line
+
+    def save_template(self, name: str, cid=None, variant: int = 0) -> int:
+        """Saves variant `variant` of this tab (cid=None → general) as a template; a template with the same name is
+        replaced. Returns its id."""
+        texts = self.variants(cid or None)[0]
+        variant = variant if 0 <= variant < len(texts) else 0
+        files, _ = self.attachments_for(cid or None, variant)
+        name = (name or "").strip() or self.default_template_name(texts[variant]) or "—"
+        old = self.repo.template_by_name(name)
+        if old:
+            tid = old.id
+            olds = self.repo.attachments("template", tid)
+            self.repo.update_template(tid, name=name, text=texts[variant])
+        else:
+            tid, olds = self.repo.add_template(name, texts[variant]), []
+        for a in files:
+            self.repo.add_attachment("template", tid, a.file_path, a.kind, a.name, a.size, 0)
+        for a in olds:
+            self._delete_attachment(a.id)
+        return tid
+
+    def apply_template(self, tid, cid=None, variant: int = 0, files: bool = True) -> bool:
+        """Puts the template's text (and files) into variant `variant` of this tab, replacing what was there."""
+        t = self.repo.template(tid)
+        if t is None:
+            return False
+        self.set_variant(cid or None, variant, t.text)
+        if files:
+            self._replace_variant_files(cid or None, variant, self.repo.attachments("template", tid))
+        self.repo.update_template(tid, uses=(t.uses or 0) + 1,
+                                  used_at=dt_str(datetime.now()))
+        return True
+
+    def _replace_variant_files(self, cid, variant: int, files):
+        if cid:
+            self._own_variant_media(cid, variant)
+        else:
+            self.set_media_source(None, variant, None)
+        owner = self.owner(cid)
+        old = self.repo.attachments(*owner, variant)
+        for a in files:
+            self.repo.add_attachment(*owner, a.file_path, a.kind, a.name, a.size, variant)
+        for a in old:
+            self._delete_attachment(a.id)
+
+    def rename_template(self, tid, name: str) -> bool:
+        name = (name or "").strip()
+        other = self.repo.template_by_name(name) if name else None
+        if not name or (other and other.id != tid):
+            return False
+        self.repo.update_template(tid, name=name)
+        return True
+
+    def delete_template(self, tid):
+        for a in self.repo.attachments("template", tid):
+            self._delete_attachment(a.id)
+        self.repo.remove_template(tid)
 
     # ---- what will actually be sent
     def effective_post(self, cid, variant: int = 0) -> Post:

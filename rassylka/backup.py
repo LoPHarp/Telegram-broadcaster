@@ -1,4 +1,4 @@
-"""One-file backup «*.rassylka» (a zip): chats, texts with variants, attachments, schedules, settings.
+"""One-file backup «*.rassylka» (a zip): chats, texts with variants, attachments, schedules, settings, templates.
 
 The Telegram login (session) and the posting history are never put into the file.
 """
@@ -84,6 +84,8 @@ def export(repo: Repo, path: str) -> str:
             "media_from": sources("channel", ch.id) if ch.has_own_attachments else None,
             "schedule": _schedule(repo, ch.schedule_id),
         })
+    data["templates"] = [{"name": t.name, "text": t.text, "attachments": pack("template", t.id)}
+                         for t in repo.templates()]
     tmp = path + ".part"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", json.dumps(data, ensure_ascii=False, indent=1))
@@ -159,6 +161,13 @@ def restore(repo: Repo, files_dir: str, path: str):
             repo.set_extra_variants("channel", cid, texts[1:] if texts else [])
             repo.set_text_sources("channel", cid, {int(k): int(v) for k, v in (c.get("text_from") or {}).items()})
             unpack("channel", cid, c.get("attachments"), c.get("media_from"))
+
+        if "templates" in data:  # older copies have none: keep the templates already here
+            for t in repo.templates():
+                repo.remove_template(t.id)
+            for t in data["templates"] or []:
+                tid = repo.add_template(t.get("name") or "—", t.get("text") or "")
+                unpack("template", tid, t.get("attachments"))
 
     # files no attachment points to any more
     used = {r.file_path for r in repo.q("SELECT file_path FROM attachment")}

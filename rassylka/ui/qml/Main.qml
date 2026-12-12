@@ -58,6 +58,12 @@ ApplicationWindow {
         function warn(text) { confirm.ask(text, "", null, { info: true, danger: true }) }
         function importSettings() { importDlg.open() }
         function exportJournal() { csvDlg.open() }
+        function templates(save) {
+            // the dialog works on the variant open in the editor: show the editor first
+            if (mainScreen.centerKind !== "editor") backend.activateTab("general")
+            mainScreen.step = 0
+            Qt.callLater(function () { tplDlg.show(save) })
+        }
         function showNotices() {
             if (win.shown !== "main" || win.shattering) return
             if (backend.accountAlert.show && !alertDlg.opened) alertDlg.open()
@@ -164,6 +170,7 @@ ApplicationWindow {
                                 function () { backend.importSettings(importDlg.selectedFile) })
     }
     ConfirmDialog { id: confirm }
+    TemplatesDialog { id: tplDlg }
     CommandPalette {
         id: palette
         commands: [
@@ -171,6 +178,8 @@ ApplicationWindow {
             { title: backend.s.test_saved, run: function () { backend.sendTest() }, enabled: !backend.editor.tooLong && !backend.editor.previewEmpty },
             { title: backend.s.reroll_time, run: act.reroll },
             { title: backend.s.check_chats, run: act.checkChats },
+            { title: backend.s.tpl_title, run: function () { act.templates(false) } },
+            { title: backend.s.tpl_save_cmd, run: function () { act.templates(true) } },
             { title: backend.s.menu_export_csv, run: act.exportJournal },
             { title: backend.s.apply_all_channels, run: act.applyAll, enabled: backend.mode === "detailed" },
             { title: backend.s.revert_general, run: act.revertGeneral, enabled: act.canRevert },

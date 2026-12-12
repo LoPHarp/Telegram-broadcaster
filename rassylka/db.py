@@ -40,6 +40,10 @@ CREATE TABLE IF NOT EXISTS text_variant(
 CREATE TABLE IF NOT EXISTS variant_media(
     owner_type TEXT NOT NULL, owner_id INTEGER NOT NULL, idx INTEGER NOT NULL, src INTEGER NOT NULL,
     PRIMARY KEY(owner_type, owner_id, idx));
+-- saved announcements (text + files: attachment rows with owner_type 'template') to put into any variant later
+CREATE TABLE IF NOT EXISTS template(
+    id INTEGER PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL DEFAULT '', created_at TEXT, used_at TEXT,
+    uses INTEGER NOT NULL DEFAULT 0);
 -- text of a variant taken from another one: src >= 0 — variant of the same owner, src < 0 — general variant -src-1
 CREATE TABLE IF NOT EXISTS variant_text(
     owner_type TEXT NOT NULL, owner_id INTEGER NOT NULL, idx INTEGER NOT NULL, src INTEGER NOT NULL,
@@ -272,6 +276,29 @@ class Repo:
 
     def set_text_sources(self, owner_type, owner_id, src: dict[int, int]):
         self._set_sources("variant_text", owner_type, owner_id, src)
+
+    # templates
+    def templates(self):
+        return sorted(self.q("SELECT * FROM template ORDER BY id"), key=lambda t: t.name.casefold())
+
+    def template(self, tid):
+        return self.one("SELECT * FROM template WHERE id=?", tid)
+
+    def template_by_name(self, name):
+        key = name.strip().casefold()  # SQLite's lower() knows only Latin letters
+        return next((t for t in self.templates() if t.name.casefold() == key), None)
+
+    def add_template(self, name, text) -> int:
+        return self.ex("INSERT INTO template(name, text, created_at) VALUES(?,?,?)", name, text,
+                       dt_str(datetime.now().replace(microsecond=0)))
+
+    def update_template(self, tid, **fields):
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self.ex(f"UPDATE template SET {cols} WHERE id=?", *fields.values(), tid)
+
+    def remove_template(self, tid):
+        self.ex("DELETE FROM attachment WHERE owner_type='template' AND owner_id=?", tid)
+        self.ex("DELETE FROM template WHERE id=?", tid)
 
     def file_in_use(self, file_path) -> bool:
         return self.one("SELECT 1 AS x FROM attachment WHERE file_path=?", file_path) is not None

@@ -37,6 +37,7 @@ Item {
         "skip": "M5 12h11 M12 7l5 5-5 5 M20 6v12",
         "menu": "M4 7h16 M4 12h16 M4 17h16",
         "bookmark": "M7 4h10v16l-5-3.5L7 20z",
+        "pencil": "M4 20h4L19 9l-4-4L4 16z M13.5 6.5l4 4",
         "warn": "M12 4l9 16H3z M12 10v4.5 M12 17.2v.3",
         "minus": "M5 12h14",
         "download": "M12 4v11 M7 10l5 5 5-5 M5 20h14",

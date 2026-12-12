@@ -79,6 +79,11 @@ def seed(repo: Repo, content: Content, demo_dir: str, gw: FakeGateway):
     for t in ("Услуги Ларнака", "Русские на Кипре"):
         repo.update_channel(ids[t], enabled=0)
 
+    # a few saved templates (Правка → Шаблоны объявлений)
+    content.save_template("Кафе: летняя терраса", None, 0)
+    content.save_template("Вакансия: официант", job, 0)
+    content.save_template("Услуги: прайс-лист", ids["Услуги Ларнака"], 0)
+
     now = datetime.now().replace(second=0, microsecond=0)
     last_fri = (now - timedelta(days=(now.weekday() - 4) % 7 or 7)).replace(hour=14, minute=0)
     last_sat = last_fri + timedelta(days=1)
