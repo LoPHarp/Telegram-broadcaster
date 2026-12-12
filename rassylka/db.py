@@ -434,10 +434,11 @@ class Repo:
                         " ORDER BY COALESCE(original_planned_at, planned_at) DESC LIMIT 1", channel_id)
 
     def delete_active_runs(self, channel_id):
-        """Planned publications of the chat go (to be planned anew). One being sent right now stays: deleting it
-        would lose the record of a post that is already on its way, and the chat could get a second one."""
-        self.ex("DELETE FROM run WHERE channel_id=? AND status IN ('planned','rescheduled') AND attempt_at IS NULL",
-                channel_id)
+        """Planned publications of the chat go (to be planned anew). Two kinds stay: one being sent right now, and
+        one already half in the chat (the album went, the text did not): deleting those would lose the record of
+        what is in the chat, and the chat would get the whole post again. Engine.close_unfinished settles them."""
+        self.ex("DELETE FROM run WHERE channel_id=? AND status IN ('planned','rescheduled') AND attempt_at IS NULL"
+                " AND partial IS NULL", channel_id)
 
     def unseen_errors(self) -> int:
         return self.one("SELECT COUNT(*) AS n FROM run WHERE status='error' AND id>?",

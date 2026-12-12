@@ -368,9 +368,25 @@ class Engine:
         self.set_schedule(cid if own else None, s)
 
     def _in_flight_channels(self) -> set:
-        """Chats whose publication is being sent right now (it must not be moved or deleted under the sender)."""
-        return {r.channel_id for r in self.repo.q("SELECT channel_id FROM run WHERE attempt_at IS NOT NULL"
-                                                   " AND status IN ('planned','rescheduled')")}
+        """Chats whose publication is being sent right now or is half in the chat already (it must not be moved or
+        deleted: the rest of it is still to go)."""
+        return {r.channel_id for r in self.repo.q("SELECT channel_id FROM run WHERE (attempt_at IS NOT NULL OR"
+                                                   " partial IS NOT NULL) AND status IN ('planned','rescheduled')")}
+
+    def close_unfinished(self, cid, why: str = "unfinished"):
+        """A post that is half in the chat will not be finished (the chat was switched off, the publication skipped):
+        it becomes an error with the part that went out, so the journal links to it and nothing is lost."""
+        ch = self.repo.channel(cid)
+        for r in self.repo.q("SELECT * FROM run WHERE channel_id=? AND partial IS NOT NULL AND attempt_at IS NULL"
+                             " AND status IN ('planned','rescheduled')", cid):
+            orig = self._ref_time(r)
+            if ch is not None:
+                self._mark_error(r, ch, why)
+            else:
+                self.repo.update_run(r.id, status="error", error=why, note="partial",
+                                     tg_message_ids=self._partial_ids(r.id))
+            self.repo.update_run(r.id, original_planned_at=orig)
+            log.info("run %s: unfinished post closed (%s)", r.id, why)
 
     def set_channel_enabled(self, cid, on: bool):
         self.repo.update_channel(cid, enabled=int(on))
@@ -380,6 +396,7 @@ class Engine:
             self.ensure_planned([cid])
         else:
             self.repo.delete_active_runs(cid)
+            self.close_unfinished(cid)
         self.notify("channels")
 
     def set_bot_enabled(self, on: bool):
@@ -428,7 +445,7 @@ class Engine:
             s = self.schedule_for(ch)
             orig = self._ref_time(r)
             if policy == "skip":
-                self.repo.update_run(r.id, status="skipped", note="missed", original_planned_at=orig)
+                self._skip(r, "missed", orig)
                 continue
             if policy == "asap":
                 t = find_free(next_active(cursor, a_from, a_to), busy, lo, a_from, a_to, skip_dates=skip)
@@ -442,12 +459,23 @@ class Engine:
             n0 = cycle_index(s, orig.date())
             nxt = next((w for w in (window_start(s, n0 + k) for k in range(1, 400)) if w is not None), None)
             if t is None or (nxt is not None and nxt - t < TOO_CLOSE):
-                self.repo.update_run(r.id, status="skipped", note="missed_too_close", original_planned_at=orig)
+                self._skip(r, "missed_too_close", orig)
                 continue
             busy.append(t)
             self.repo.update_run(r.id, planned_at=t, status="rescheduled", original_planned_at=orig, note="missed")
         self.ensure_planned()
         self.notify("runs")
+
+    def _skip(self, r, note, orig):
+        """The publication will not go out. If a part of it is in the chat already, it is kept as an unfinished
+        post (with a link to that part) rather than a quiet «skipped»."""
+        if r.partial and self._partial_ids(r.id):
+            ch = self.repo.channel(r.channel_id)
+            if ch is not None:
+                self._mark_error(r, ch, "unfinished")
+                self.repo.update_run(r.id, original_planned_at=orig)
+                return
+        self.repo.update_run(r.id, status="skipped", note=note, original_planned_at=orig)
 
     # ---------- sending (п.8, 9)
     def _next_allowed(self) -> datetime | None:
@@ -510,7 +538,7 @@ class Engine:
             n0 = cycle_index(s, orig.date())
             nxt = next((w for w in (window_start(s, n0 + k) for k in range(1, 400)) if w is not None), None)
             if t is None or (nxt is not None and nxt - t < TOO_CLOSE):
-                self.repo.update_run(r.id, status="skipped", note="limit_skip", original_planned_at=orig)
+                self._skip(r, "limit_skip", orig)
                 log.info("run %s: daily limit %s reached, skipped (the chat's next post is close)", r.id, lim)
                 continue
             busy.append(t)
@@ -534,7 +562,10 @@ class Engine:
             if ch is None or not ch.enabled:  # left over from a change made in the middle of something else
                 log.warning("run %s: chat %s is %s, the publication is dropped", r.id, r.channel_id,
                             "gone" if ch is None else "switched off")
-                self.repo.ex("DELETE FROM run WHERE id=?", r.id)
+                if r.partial:
+                    self.close_unfinished(r.channel_id)
+                else:
+                    self.repo.ex("DELETE FROM run WHERE id=?", r.id)
                 due.remove(r)
         if not due or self._hold_for_limit(due, now):
             return None
@@ -693,6 +724,7 @@ class Engine:
         """The chat keeps refusing the same way: stop wasting attempts on it until the user switches it on again."""
         self.repo.update_channel(cid, enabled=0, disabled_reason=code, disabled_at=dt_str(self.now()))
         self.repo.delete_active_runs(cid)
+        self.close_unfinished(cid)
         log.info("channel %s switched off automatically: %s", cid, code)
         self.notify("auto_disabled")
 
