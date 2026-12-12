@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+from bisect import bisect_left, insort
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 
@@ -129,8 +130,39 @@ def window_end(s: Schedule, n: int) -> datetime | None:
     return iv[-1][1] if iv else None
 
 
-def is_free(t: datetime, busy: list[datetime], gap_min: float) -> bool:
+class Busy:
+    """Taken moments, kept sorted: «is anything closer than the pause to t» is a binary search instead of a pass
+    over every publication (with hundreds of chats the plan used to take seconds, the missed posts after a sleep
+    half a minute)."""
+    __slots__ = ("ts",)
+
+    def __init__(self, times=()):
+        self.ts = sorted(times)
+
+    def add(self, t: datetime) -> "Busy":
+        insort(self.ts, t)
+        return self
+
+    def __iter__(self):
+        return iter(self.ts)
+
+    def __len__(self):
+        return len(self.ts)
+
+    def blocker(self, t: datetime, g: timedelta) -> datetime | None:
+        """The latest taken moment closer than g to t (None: t is free)."""
+        j = bisect_left(self.ts, t + g) - 1
+        return self.ts[j] if j >= 0 and self.ts[j] > t - g else None
+
+
+def _busy(busy) -> Busy:
+    return busy if isinstance(busy, Busy) else Busy(busy)
+
+
+def is_free(t: datetime, busy, gap_min: float) -> bool:
     g = timedelta(minutes=gap_min)
+    if isinstance(busy, Busy):
+        return busy.blocker(t, g) is None
     return all(abs(t - b) >= g for b in busy)
 
 
@@ -155,6 +187,7 @@ def pick_time(s: Schedule, n: int, rng: random.Random, busy: list[datetime], gap
         return None, True
     if s.nearest:
         ivs = ivs[:1]
+    busy = _busy(busy)
     draw = None
     for _ in range(tries):
         draw = _random_in(rng, rng.choice(ivs))
@@ -167,13 +200,35 @@ def pick_time(s: Schedule, n: int, rng: random.Random, busy: list[datetime], gap
             best = t
     if best is not None:
         return best, True
-    # window is full: first free minute after the window, user gets a warning
-    t = ivs[-1][1] + MIN
-    for _ in range(24 * 60):
-        if is_free(t, busy, gap_min):
-            return t, False
-        t += MIN
-    return ivs[-1][1], False
+    # window is full: the first free minute after it — inside active hours and not on a blocked day (not at night,
+    # with hundreds of chats on one window); the user gets a warning
+    a = s.active
+    t = find_free(ivs[-1][1] + MIN, busy, gap_min, a[0] if a else None, a[1] if a else None,
+                  skip_dates=s.skip_dates)
+    return (t or ivs[-1][1]), False
+
+
+def keep_inside(s: Schedule, times: list[datetime], busy: list[datetime], gap_min: float,
+                after: datetime | None = None) -> list[datetime]:
+    """A queue that runs out of its window (more chats than fit) goes on at the next allowed moment: inside
+    active hours and not on a blocked day, keeping the pause. Times up to `after` (the window's end) stay as they
+    are — an exact time typed by hand is kept even outside active hours."""
+    a = s.active
+    taken = Busy(busy)
+    out: list[datetime] = []
+    for t in times:
+        if after is not None and t <= after:
+            out.append(t)
+            taken.add(t)
+            continue
+        if out and t < out[-1] + timedelta(minutes=gap_min):
+            t = out[-1] + timedelta(minutes=gap_min)
+        if t.date() in s.skip_dates or (a is not None and not is_active(t, a[0], a[1])):
+            t = find_free(t, taken, gap_min, a[0] if a else None, a[1] if a else None,
+                          skip_dates=s.skip_dates) or t
+        out.append(t)
+        taken.add(t)
+    return out
 
 
 def plan_group(s: Schedule, n: int, rng: random.Random, count: int, gap_min: int, gap_max: int,
@@ -187,6 +242,7 @@ def plan_group(s: Schedule, n: int, rng: random.Random, count: int, gap_min: int
         ivs = ivs[:1]
     times: list[datetime] = []
     fits = True
+    busy = _busy(busy)
     for _ in range(tries):
         pauses = [rng.randint(gap_min, gap_max) for _ in range(count - 1)]
         total = timedelta(minutes=sum(pauses))
@@ -201,6 +257,7 @@ def plan_group(s: Schedule, n: int, rng: random.Random, count: int, gap_min: int
         times = [base]
         for p in pauses:
             times.append(times[-1] + timedelta(minutes=p))
+        times = keep_inside(s, times, busy, gap_min, after=en)
         if all(is_free(t, busy, gap_min) for t in times):
             return times, fits
     return times, fits
@@ -247,8 +304,10 @@ def find_free(start: datetime, busy: list[datetime], gap_min: float, a_from: tim
     """Nearest moment ≥ start within active hours, gap_min from any run and min_dist_h from same-channel runs."""
     t = ceil_minute(start)
     end = t + timedelta(days=horizon_days)
+    g = timedelta(minutes=gap_min)
     dist = timedelta(hours=min_dist_h)
-    same = same_channel or []
+    taken = _busy(busy)
+    same = Busy(same_channel or [])
     while t <= end:
         if t.date() in skip_dates:
             t = datetime.combine(t.date() + timedelta(days=1), time())
@@ -256,7 +315,14 @@ def find_free(start: datetime, busy: list[datetime], gap_min: float, a_from: tim
         if a_from is not None and not is_active(t, a_from, a_to):
             t = next_active(t, a_from, a_to)
             continue
-        if is_free(t, busy, gap_min) and all(abs(t - x) >= dist for x in same):
+        # every minute before «that publication + the pause» is taken too: jump over them at once
+        b = taken.blocker(t, g)
+        if b is None and dist:
+            b2 = same.blocker(t, dist)
+            if b2 is not None:
+                t = max(t + MIN, ceil_minute(b2 + dist))
+                continue
+        if b is None:
             return t
-        t += MIN
+        t = max(t + MIN, ceil_minute(b + g))
     return None

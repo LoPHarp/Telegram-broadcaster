@@ -14,8 +14,8 @@ from .content import Content
 from .db import Repo, dt_parse, dt_str, ids_parse, schedule_from_row, t_parse
 from .gateway.base import SAVED, TelegramGateway
 from .posting import check, send_post
-from .schedule import (Schedule, candidate_days, cycle_index, default_schedule, find_free, group_fits, is_free, next_active,
-                       pick_time, plan_group, window_end, window_intervals, window_start)
+from .schedule import (Busy, Schedule, candidate_days, cycle_index, default_schedule, find_free, group_fits,
+                       is_free, keep_inside, next_active, pick_time, plan_group, window_end, window_intervals, window_start)
 
 log = logging.getLogger(__name__)
 
@@ -211,13 +211,16 @@ class Engine:
                 busy = self.busy_times()
                 if existing:
                     times, t = [], max(existing)
+                    taken = Busy(busy)
                     for _ in chs:
                         t = t + timedelta(minutes=self.rng.randint(lo, hi))
-                        while not is_free(t, busy + times, lo):
+                        while not is_free(t, taken, lo):
                             t += timedelta(minutes=1)
                         times.append(t)
+                        taken.add(t)
                     end = window_end(s, n)
                     fits = not s.random_time or (end is not None and times[-1] <= end)
+                    times = keep_inside(s, times, busy, lo, after=end)
                 else:
                     times, fits = plan_group(s, n, self.rng, len(chs), lo, hi, busy, not_before)
                 for ch, t in zip(chs, times or []):
@@ -226,15 +229,17 @@ class Engine:
                 if not fits or not group_fits(s, total, lo):
                     warning = {"code": "window_full", "count": total, "schedule": s}
         if own:
+            taken = Busy(self.busy_times())  # once, then each new time is added (was: read again per chat)
             for ch in sorted(own, key=lambda c: c.id):
                 s = self.schedule_for(ch)
                 n = self.next_cycle(ch, s, not_before)
                 if n is None:
                     continue
-                t, fits = pick_time(s, n, self.rng, self.busy_times(), lo, not_before)
+                t, fits = pick_time(s, n, self.rng, taken, lo, not_before)
                 if t is None:
                     continue
                 self.repo.add_run(ch.id, t)
+                taken.add(t)
                 if not fits:
                     count = len([c for c in self.repo.channels() if c.enabled])
                     warning = {"code": "window_full", "count": count, "schedule": s}
