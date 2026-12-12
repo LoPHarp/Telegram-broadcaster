@@ -11,7 +11,7 @@ Item {
     readonly property var tt: st.totals || ({})
     signal openChat(int id)
 
-    component Title: Text { color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold; font.family: Theme.font }
+    component Title: Text { color: Theme.text; font.pixelSize: Math.round(14 * Theme.grow); font.weight: Font.DemiBold; font.family: Theme.font }
     component Sub: Text { color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font; wrapMode: Text.WordWrap }
     component Card: Rectangle {
         Layout.fillWidth: true

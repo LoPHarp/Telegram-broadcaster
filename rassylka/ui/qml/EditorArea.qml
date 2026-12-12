@@ -86,6 +86,7 @@ Item {
             color: Theme.panelHeader
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.borderStrong }
             Row {
+                id: sheetRow
                 x: 8; height: parent.height
                 spacing: 2
                 Text { text: backend.s.variants_title; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
@@ -141,11 +142,18 @@ Item {
                 InfoTip { size: 14; text: backend.s.variants_i; anchors.verticalCenter: parent.verticalCenter }
             }
             // saved announcements: save this variant / put a saved one here
+            // (text only when it fits next to the sheets, the icon alone otherwise; also in «Правка» and Ctrl+K)
             Btn {
+                id: tplBtn
+                readonly property real room: sheets.width - sheetRow.x - sheetRow.width - 16
                 anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
-                kind: "ghost"; icon: "bookmark"; text: sheets.width > 560 ? backend.s.tpl_btn : ""
-                compact: sheets.width <= 560; tip: backend.s.tpl_btn_i
+                kind: "ghost"; icon: "bookmark"
+                compact: room < tplText.implicitWidth + 50
+                text: compact ? "" : backend.s.tpl_btn
+                visible: room > 34
+                tip: backend.s.tpl_btn_i
                 onClicked: root.templatesRequested()
+                Text { id: tplText; visible: false; text: backend.s.tpl_btn; font.pixelSize: Theme.fs; font.family: Theme.font }
             }
         }
         // ── 2. pictures of this variant: own or «as in variant N»

@@ -2054,7 +2054,7 @@ class Backend(QObject):
             return d.strftime("%d.%m") if short else self.t("stats_week_of", d.strftime("%d.%m")) if s["weekly"] \
                 else f'{self.t("wd_short").split(",")[d.weekday()]} {d.strftime("%d.%m.%Y")}'
 
-        if p is not None:
+        if p is not None and (t["sent"] or p["sent"]):
             dlt = t["sent"] - p["sent"]
             delta = self.t("stats_same", n_days) if dlt == 0 else self.t("stats_delta", f"{dlt:+d}".replace("-", "−"), n_days)
         else:
