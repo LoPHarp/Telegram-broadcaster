@@ -833,6 +833,8 @@ class Backend(QObject):
             "gap": self.t("bar_gap", lo, hi), "active": self.t("bar_active", t_str(a_from), t_str(a_to)) if self.repo.get_bool("active_on")
             else self.t("bar_active_off"),
             "awake": self.keep_awake.active,
+            "limit": self.t("bar_limit", self.engine.sent_on(self.engine.now().date()), lim) if (lim := self.engine.daily_limit())
+            else "",
         })
         self._status = st
         self._bar = bar
@@ -1797,6 +1799,8 @@ class Backend(QObject):
                 note = self.t("err_network_retry")
             elif r.note == "missed":
                 note = self.t("note_missed")
+            elif r.note == "daily_limit":
+                note = self.t("note_daily_limit")
             own = detailed and self.content.has_own(ch.id)
             details = " · ".join(x for x in (self._countdown(t), self.t("label_own" if own else "label_shared"), note) if x)
             up.append({**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
@@ -1817,7 +1821,8 @@ class Backend(QObject):
             if r.status == "sent" and r.note == "delete_failed":
                 err = self.t("err_delete_failed")
             if r.status == "skipped":
-                err = self.t("note_missed_too_close" if r.note == "missed_too_close" else "note_missed_skip")
+                err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip"}.get(
+                    r.note or "", "note_missed_skip"))
             extra = []
             if r.status == "sent" and r.views is not None:
                 extra.append(self.plural("views", r.views))
@@ -1859,6 +1864,8 @@ class Backend(QObject):
                 "premium": self.engine.premium, "accent": r.get("accent") or ACCENTS[0], "accents": list(ACCENTS),
                 "variantOrder": r.get("variant_order"), "autoDisable": r.get_bool("auto_disable"),
                 "summaryDaily": r.get_bool("summary_daily"),
+                "dailyLimitOn": r.get_bool("daily_limit_on"), "dailyLimit": max(1, r.get_int("daily_limit")),
+                "sentToday": self.engine.sent_on(self.engine.now().date()),
                 "blackout": [{"from": _dmy(b["from"]), "to": _dmy(b.get("to") or b["from"])}
                              for b in self.engine.blackout()],
                 "dataDir": os.path.abspath(self.data_dir)}
@@ -1911,6 +1918,12 @@ class Backend(QObject):
             r.set("auto_disable", bool(value))
         elif key == "summaryDaily":
             r.set("summary_daily", bool(value))
+        elif key == "dailyLimitOn":
+            r.set("daily_limit_on", bool(value))
+            self.engine.notify("settings")
+        elif key == "dailyLimit":
+            r.set("daily_limit", max(1, min(1000, int(value))))
+            self.engine.notify("settings")
         self.refresh_all()
 
     # ---- «запретные дни»

@@ -430,3 +430,46 @@ def test_normal_outcomes_clear_the_attempt_mark(engine, repo, content, clock, gw
     run(engine.tick())
     assert repo.run(r.id).status == "sent" and not repo.run(r.id).attempt_at
     assert engine.handle_interrupted() == 0
+
+
+def _send_all_due(engine, repo, clock, limit=10):
+    sent = 0
+    for _ in range(limit):
+        nxt = dt_parse(repo.get("next_send_allowed") or None)
+        due = planned(repo)[0]
+        clock.t = max(due, nxt or due)
+        if run(engine.tick()) is None:
+            break
+        sent += 1
+    return sent
+
+
+def test_daily_limit_is_off_by_default(engine, repo, content, clock, gw):
+    setup(engine, repo, content, 3)
+    assert engine.daily_limit() == 0
+    assert _send_all_due(engine, repo, clock, 3) == 3
+
+
+def test_daily_limit_moves_the_rest_to_the_next_day(engine, repo, content, clock, gw):
+    setup(engine, repo, content, 3)
+    repo.set("daily_limit_on", True)
+    repo.set("daily_limit", 2)
+    assert _send_all_due(engine, repo, clock) == 2  # the third one is held
+    day = dt_parse(repo.runs(statuses=("sent",))[0].sent_at).date()
+    moved = [r for r in repo.active_runs() if r.note == "daily_limit"]
+    assert len(moved) == 1 and moved[0].status == "rescheduled" and moved[0].original_planned_at
+    t = dt_parse(moved[0].planned_at)
+    assert t.date() == day + timedelta(days=1) and time(7) <= t.time() <= time(21)  # inside active hours
+    clock.t = t
+    assert run(engine.tick()) == moved[0].id
+    assert len(gw.sent) == 3 and engine.sent_on(t.date()) == 1
+
+
+def test_daily_limit_skips_when_the_chat_posts_daily(engine, repo, content, clock, gw):
+    setup(engine, repo, content, 2, period_days=1)
+    repo.set("daily_limit_on", True)
+    repo.set("daily_limit", 1)
+    assert _send_all_due(engine, repo, clock) == 1
+    skipped = repo.runs(statuses=("skipped",))
+    assert len(skipped) == 1 and skipped[0].note == "limit_skip"  # tomorrow's own post goes instead
+    assert len(repo.active_runs(skipped[0].channel_id)) == 1

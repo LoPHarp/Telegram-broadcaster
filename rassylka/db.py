@@ -89,6 +89,8 @@ DEFAULTS = {
     "global_schedule_id": "",
     "variant_order": "round",  # round | random
     "auto_disable": "1",
+    "daily_limit_on": "0",  # optional cap on publications per day; off unless the user turns it on
+    "daily_limit": "30",
     "summary_daily": "1",
     "summary_last": "",
     "summary_time": "00:00",  # the summary covers the 24 hours before this time

@@ -453,6 +453,52 @@ class Engine:
         now = now or self.now()
         return [r for r in self.repo.active_runs() if dt_parse(r.planned_at) <= now]
 
+    # ---------- optional daily limit (off by default: how much to post is the user's decision)
+    def daily_limit(self) -> int:
+        return max(1, self.repo.get_int("daily_limit")) if self.repo.get_bool("daily_limit_on") else 0
+
+    def sent_on(self, day: date) -> int:
+        start = datetime.combine(day, time())
+        row = self.repo.one("SELECT COUNT(*) AS n FROM run WHERE status='sent' AND sent_at>=? AND sent_at<?",
+                            dt_str(start), dt_str(start + timedelta(days=1)))
+        return row.n if row else 0
+
+    def _hold_for_limit(self, due, now) -> bool:
+        """Today's limit is used up: the due posts move to the next day that still has room (inside active hours,
+        with the pause). A post that would come too close to the chat's next one is skipped, as with missed posts."""
+        lim = self.daily_limit()
+        if not lim or self.sent_on(now.date()) < lim:
+            return False
+        skip = self.blackout_dates()
+        a_from, a_to = self.active_hours()
+        lo, _ = self.gap()
+        ids = {r.id for r in due}
+        busy = [dt_parse(r.planned_at) for r in self.repo.active_runs() if r.id not in ids]
+        for r in sorted(due, key=lambda r: r.planned_at):
+            ch = self.repo.channel(r.channel_id)
+            if ch is None:
+                continue
+            orig = self._ref_time(r)
+            day, t = now.date() + timedelta(days=1), None
+            for _ in range(30):  # the first day with room: planned posts of that day count against its limit
+                if day not in skip and sum(1 for b in busy if b.date() == day) < lim:
+                    t = find_free(datetime.combine(day, time()), busy, lo, a_from, a_to, skip_dates=skip)
+                    break
+                day += timedelta(days=1)
+            s = self.schedule_for(ch)
+            n0 = cycle_index(s, orig.date())
+            nxt = next((w for w in (window_start(s, n0 + k) for k in range(1, 400)) if w is not None), None)
+            if t is None or (nxt is not None and nxt - t < TOO_CLOSE):
+                self.repo.update_run(r.id, status="skipped", note="limit_skip", original_planned_at=orig)
+                log.info("run %s: daily limit %s reached, skipped (the chat's next post is close)", r.id, lim)
+                continue
+            busy.append(t)
+            self.repo.update_run(r.id, planned_at=t, status="rescheduled", original_planned_at=orig, note="daily_limit")
+            log.info("run %s: daily limit %s reached, moved to %s", r.id, lim, t)
+        self.ensure_planned()
+        self.notify("runs")
+        return True
+
     async def tick(self) -> int | None:
         """Sends at most one due publication. Returns run id or None."""
         if not self.enabled or self._busy or self.halted:
@@ -462,7 +508,7 @@ class Engine:
         if nxt and now < nxt:
             return None
         due = self.due_runs(now)
-        if not due:
+        if not due or self._hold_for_limit(due, now):
             return None
         run = due[0]
         await self.send_run(run)

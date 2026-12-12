@@ -26,6 +26,10 @@ Rectangle {
         Cell { text: backend.bar.active || ""; color: actMa.containsMouse ? Theme.text : Theme.text2; font.underline: actMa.containsMouse
                MouseArea { id: actMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.settingsClicked(1) }
                Tip { text: backend.s.bar_change; shown: actMa.containsMouse } }
+        Cell { visible: !!backend.bar.limit; text: backend.bar.limit || ""; color: limMa.containsMouse ? Theme.text : Theme.text2
+               font.underline: limMa.containsMouse
+               MouseArea { id: limMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.settingsClicked(0) }
+               Tip { text: backend.s.bar_change; shown: limMa.containsMouse } }
         Cell { visible: backend.bar.awake === true; text: backend.s.bar_awake }
         Item { Layout.fillWidth: true }
         Cell {

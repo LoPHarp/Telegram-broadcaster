@@ -88,6 +88,18 @@ Rectangle {
                     Item { Layout.fillWidth: true }
                     Toggle { checked: root.st.autoDisable === true; onToggled: (v) => backend.setSetting("autoDisable", v) }
                 }
+                Row2 {
+                    Layout.topMargin: 8
+                    Label2 { text: backend.s.sett_daily_limit }
+                    NumField { value: root.st.dailyLimit; from: 1; to: 1000; enabled: root.st.dailyLimitOn === true
+                               opacity: enabled ? 1 : 0.45; onCommitted: (v) => backend.setSetting("dailyLimit", v) }
+                    Label2 { text: backend.s.daily_limit_unit; color: Theme.text2; opacity: root.st.dailyLimitOn === true ? 1 : 0.45 }
+                    InfoTip { text: backend.s.daily_limit_i }
+                    Item { Layout.fillWidth: true }
+                    Toggle { checked: root.st.dailyLimitOn === true; onToggled: (v) => backend.setSetting("dailyLimitOn", v) }
+                }
+                Hint { text: root.st.dailyLimitOn === true ? Theme.tr("daily_limit_today", [root.st.sentToday, root.st.dailyLimit])
+                                                            : backend.s.daily_limit_off }
                 Rectangle {
                     Layout.fillWidth: true; Layout.topMargin: 8; implicitHeight: lim.implicitHeight + 20
                     radius: Theme.radius; color: "transparent"; border.color: Theme.warnBorder
