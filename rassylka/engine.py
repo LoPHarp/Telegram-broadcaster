@@ -593,19 +593,22 @@ class Engine:
             self.ensure_planned([ch.id])
         except errors.FloodWait as e:
             log.warning("run %s: FloodWait %s s — the whole queue waits", run.id, e.seconds)
-            t = now + timedelta(seconds=max(1, e.seconds))
+            # counted from the answer, not from the start: uploading a video may take minutes
+            t = self.now() + timedelta(seconds=max(1, e.seconds))
             self.repo.set("next_send_allowed", dt_str(t))
             self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
                                  note="flood_wait", error_arg=max(1, round(e.seconds / 60)))
         except errors.SlowMode as e:
             log.info("run %s: slow mode in chat %s, %s s", run.id, ch.id, e.seconds)
             lo, _ = self.gap()
+            now = self.now()
             t = find_free(now + timedelta(seconds=max(1, e.seconds) + 30),
                           self.busy_times(exclude_run=run.id), lo) or now + timedelta(seconds=e.seconds + 60)
             self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
                                  note="slow_mode", error_arg=max(1, round(e.seconds / 60)))
         except errors.NetworkError as e:
             log.warning("run %s: no connection (%s)", run.id, e)
+            now = self.now()
             s = self.schedule_for(ch)
             ref = self._ref_time(run)
             a_from, a_to = self.active_hours()
@@ -751,28 +754,36 @@ class Engine:
         runs = self.repo.active_runs()
         return runs[0] if runs else None
 
+    async def step(self) -> int | None:
+        """One pass of the loop: notices a sleep, keeps the plan, sends at most one due publication, then the
+        summary and views. Returns the id of the publication sent."""
+        now = self.now()
+        if self._last_tick and now - self._last_tick > SLEEP_DETECT and self.enabled:
+            self.handle_missed(now)  # the computer was asleep (or the app was frozen)
+        self._last_tick = now
+        try:
+            if self.enabled:
+                self.ensure_planned()
+            sent = await self.tick()
+            if not sent:
+                await self.maybe_send_summary()
+                await self.refresh_views()
+        except Exception:
+            log.exception("tick failed")
+            sent = None
+        # the time spent sending (a video may upload for minutes) is not a pause of the computer
+        self._last_tick = self.now()
+        return sent
+
     async def run_forever(self):
         self.halted = None  # started after a (new) login
         self.handle_interrupted()
         if self.enabled:
             self.handle_missed()
         self.ensure_planned()
+        self._last_tick = None
         while True:
-            now = self.now()
-            if self._last_tick and now - self._last_tick > SLEEP_DETECT and self.enabled:
-                self.handle_missed(now)  # the computer was asleep
-            self._last_tick = now
-            try:
-                if self.enabled:
-                    self.ensure_planned()
-                sent = await self.tick()
-                if not sent:
-                    await self.maybe_send_summary()
-                    await self.refresh_views()
-            except Exception:
-                log.exception("tick failed")
-                sent = None
-            if sent:
+            if await self.step():
                 continue
             self._wake.clear()
             try:
