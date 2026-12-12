@@ -181,6 +181,8 @@ class App:
         qInstallMessageHandler(logs.qt_handler)
         QApplication.setApplicationName("Rassylka")
         QApplication.setOrganizationName("Rassylka")
+        from . import __version__
+        QApplication.setApplicationVersion(__version__)
         self.qapp = QApplication.instance() or QApplication(sys.argv[:1])
         self.qapp.setQuitOnLastWindowClosed(False)
         from .single import SingleInstance, key_for

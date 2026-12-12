@@ -151,8 +151,15 @@ python tools/screenshots.py [папка]
 .venv\Scripts\pyinstaller --noconfirm rassylka.spec
 ```
 
-Результат — папка `dist\Rassylka\` с `Rassylka.exe`. Её можно заархивировать в zip или упаковать в установщик
-(например, Inno Setup). Файл `.env` с ключами положите рядом с `Rassylka.exe` или в `%APPDATA%\Rassylka`.
+Результат — папка `dist\Rassylka\` с `Rassylka.exe`. Ключи API программа спросит сама при первом запуске
+(или положите `.env` рядом с `Rassylka.exe` либо в `%APPDATA%\Rassylka`).
+
+**Установщик.** Поставьте [Inno Setup 6.3+](https://jrsoftware.org/isdl.php) и запустите из папки проекта
+`installer\build_windows.bat` — он сам создаст `.venv`, поставит зависимости, прогонит тесты, соберёт exe и
+установщик `dist\Rassylka-Setup-<версия>.exe`. Установщик ставит программу без прав администратора
+(в `%LOCALAPPDATA%\Programs\Rassylka`, можно выбрать «для всех»), делает ярлык в «Пуске» и по желанию на рабочем
+столе, при обновлении закрывает запущенную копию. Данные в `%APPDATA%\Rassylka` при удалении остаются.
+Версия задаётся в `rassylka/__init__.py` и `installer/rassylka.iss` (тест следит, чтобы совпадали).
 
 ### Linux
 

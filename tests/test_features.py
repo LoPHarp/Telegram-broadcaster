@@ -621,3 +621,12 @@ def test_daily_backup_once_a_day_and_only_last_seven(repo, content, tmp_path, ma
     data, z = backup.load(os.path.join(folder, files[-1]))  # a copy that can be loaded back
     assert len(data["channels"]) == 2
     z.close()
+
+
+def test_installer_version_matches_the_program():
+    import pathlib
+    import re
+
+    from rassylka import __version__
+    iss = (pathlib.Path(__file__).parent.parent / "installer" / "rassylka.iss").read_text(encoding="utf-8-sig")
+    assert re.search(r'#define AppVersion "([^"]+)"', iss).group(1) == __version__
