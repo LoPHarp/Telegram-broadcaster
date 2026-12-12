@@ -42,11 +42,15 @@ def main(argv=None):
         rows.append((seed, rep))
     if a.markdown:
         with open(a.markdown, "a", encoding="utf-8") as f:
-            f.write(f"\n### {a.chats} чатов × {a.days} дней (политика пропущенных: {a.missed_policy}"
-                    f"{f', дневной лимит {a.daily_limit}' if a.daily_limit else ''}; падения {a.crash:.0%}, "
-                    f"действия во время отправки {a.ui:.0%})\n\n")
-            f.write("| прогон | сообщений | ушло | ошибок | пропущено | перезапусков | снов | обрывов | FloodWait |"
-                    " самый долгий шаг | нарушений |\n|---|---|---|---|---|---|---|---|---|---|---|\n")
+            days = "день" if a.days % 10 == 1 and a.days % 100 != 11 else (
+                "дня" if 2 <= a.days % 10 <= 4 and not 12 <= a.days % 100 <= 14 else "дней")
+            f.write(f"\n### {a.chats} чатов × {a.days} {days} (политика пропущенных: {a.missed_policy}"
+                    f"{f', дневной лимит {a.daily_limit}' if a.daily_limit else ''}; обрывы связи {a.outage:.0%}, "
+                    f"FloodWait {a.flood:.0%}, падения {a.crash:.0%}, действия во время отправки {a.ui:.0%} "
+                    f"отправок)\n\n")
+            f.write("| прогон | сообщений в Telegram | публикаций ушло | ошибок | пропущено | перезапусков | снов |"
+                    " обрывов | FloodWait | самый долгий шаг | нарушений |\n"
+                    "|---|---|---|---|---|---|---|---|---|---|---|\n")
             for seed, r in rows:
                 f.write(f"| {seed} | {r.sends} | {r.statuses.get('sent', 0)} | {r.statuses.get('error', 0)} | "
                         f"{r.statuses.get('skipped', 0)} | {r.restarts} | {r.sleeps} | {r.outages} | {r.floods} | "
