@@ -1975,6 +1975,15 @@ class Backend(QObject):
     def openFolder(self, path):
         QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
+    log_path = ""  # set by the app: <data folder>/logs/rassylka.log
+
+    @Slot()
+    def openLogs(self):
+        """Справка → Открыть папку с логом (for support: the .exe has no console)."""
+        if self.log_path:
+            log.info("log folder opened by the user")
+            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(self.log_path)))
+
     # ------------------------------------------------------------------ window layout (panel sizes, visibility)
     @Property("QVariantMap", notify=layoutChanged)
     def layout(self):

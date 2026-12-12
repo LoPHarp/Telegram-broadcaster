@@ -514,20 +514,25 @@ class Engine:
             self.repo.update_run(run.id, status="sent", sent_at=self.now(), tg_message_ids=ids, note=note,
                                  error=None, link=link, variant=variant, partial=None)
             self.repo.update_channel(ch.id, last_status="ok", last_error=None, last_variant=variant, fail_streak=0)
+            log.info("run %s: sent to chat %s (%d messages, variant %s%s)", run.id, ch.id, len(ids), variant + 1,
+                     ", resumed" if done else "")
             self._pause_after_send(self.now())
             self.ensure_planned([ch.id])
         except errors.FloodWait as e:
+            log.warning("run %s: FloodWait %s s — the whole queue waits", run.id, e.seconds)
             t = now + timedelta(seconds=max(1, e.seconds))
             self.repo.set("next_send_allowed", dt_str(t))
             self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
                                  note="flood_wait", error_arg=max(1, round(e.seconds / 60)))
         except errors.SlowMode as e:
+            log.info("run %s: slow mode in chat %s, %s s", run.id, ch.id, e.seconds)
             lo, _ = self.gap()
             t = find_free(now + timedelta(seconds=max(1, e.seconds) + 30),
                           self.busy_times(exclude_run=run.id), lo) or now + timedelta(seconds=e.seconds + 60)
             self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
                                  note="slow_mode", error_arg=max(1, round(e.seconds / 60)))
-        except errors.NetworkError:
+        except errors.NetworkError as e:
+            log.warning("run %s: no connection (%s)", run.id, e)
             s = self.schedule_for(ch)
             ref = self._ref_time(run)
             a_from, a_to = self.active_hours()
@@ -558,6 +563,7 @@ class Engine:
             self.notify("channels")
 
     def _fail(self, run, ch, code, note=None, detail=None):
+        log.warning("run %s: chat %s refused: %s %s", run.id, ch.id, code, detail or "")
         self._mark_error(run, ch, code, note, detail)
         streak = (ch.fail_streak or 0) + 1 if code in summary.BLOCKING else 0
         self.repo.update_channel(ch.id, last_status="error", last_error=code, fail_streak=streak)

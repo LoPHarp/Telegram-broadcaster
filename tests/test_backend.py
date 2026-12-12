@@ -1,6 +1,7 @@
 """The QML bridge (ui/backend.py) without a window: login flow, connection retries, account problems."""
 import asyncio
 import json
+import logging.handlers  # noqa: F401
 import os
 import random
 
@@ -80,3 +81,25 @@ def test_lost_login_goes_back_to_qr_and_resumes(bk):
         assert bk.engine.halted is None  # the engine was started again after the login
 
     asyncio.run(go())
+
+
+def test_log_file_is_written_and_rotated(tmp_path):
+    import logging
+    from rassylka import logs
+    root = logging.getLogger()
+    saved = list(root.handlers), root.level
+    try:
+        path = logs.setup(tmp_path / "logs")
+        logging.getLogger("rassylka.engine").warning("run 5: chat 2 refused: write_forbidden")
+        for h in root.handlers:
+            h.flush()
+        assert "write_forbidden" in path.read_text(encoding="utf-8")
+        fh = [h for h in root.handlers if isinstance(h, logging.handlers.RotatingFileHandler)][0]
+        assert fh.maxBytes == logs.MAX_BYTES and fh.backupCount == logs.BACKUPS
+    finally:
+        for h in list(root.handlers):
+            root.removeHandler(h)
+            h.close()
+        for h in saved[0]:
+            root.addHandler(h)
+        root.setLevel(saved[1])

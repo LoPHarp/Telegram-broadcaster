@@ -160,7 +160,12 @@ class _ZoomWheel(QObject):
 class App:
     def __init__(self, argv=None):
         self.args = parse_args(argv if argv is not None else sys.argv[1:])
-        logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+        from . import logs
+        # the demo folder is wiped on every start, so its log lives next to it
+        self.log_path = logs.setup(data_dir() / ("demo-logs" if self.args.demo else "logs"))
+        log.info("start %s, Python %s, %s", "demo" if self.args.demo else "", sys.version.split()[0], sys.platform)
+        from PySide6.QtCore import qInstallMessageHandler
+        qInstallMessageHandler(logs.qt_handler)
         QApplication.setApplicationName("Rassylka")
         QApplication.setOrganizationName("Rassylka")
         self.qapp = QApplication.instance() or QApplication(sys.argv[:1])
@@ -173,6 +178,7 @@ class App:
         import qasync
         self.loop = qasync.QEventLoop(self.qapp)
         asyncio.set_event_loop(self.loop)
+        self.loop.set_exception_handler(logs.asyncio_handler)
         self._build()
 
     def _build(self):
@@ -216,6 +222,7 @@ class App:
         self.engine = Engine(self.repo, self.content, self.gw)
         self.backend = Backend(self.repo, self.content, self.engine, self.gw, self.dir, demo=a.demo, api_ok=api_ok,
                                store=store)
+        self.backend.log_path = str(self.log_path)
 
         self.qml = QQmlApplicationEngine()
         self.qml.addImageProvider("qr", QrProvider(self.backend))

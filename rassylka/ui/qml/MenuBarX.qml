@@ -78,6 +78,8 @@ Rectangle {
         TopMenu {
             title: backend.s.menu_help
             MenuItemX { text: backend.s.help_how; onTriggered: root.act.howItWorks() }
+            MenuItemX { text: backend.s.help_logs; onTriggered: backend.openLogs() }
+            MenuSep { }
             MenuItemX { text: backend.s.help_about; onTriggered: root.act.about() }
         }
         Item {
