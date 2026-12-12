@@ -910,7 +910,7 @@ class Backend(QObject):
         media_c = self.content.media_choice(cid or None, v)
         text_opts = options(self.content.text_choice, "text_src_own", "text_src_as", "text_src_gen", "text_src_gen1")
         media_opts = options(self.content.media_choice, "media_own", "media_as", "media_gen", "media_gen1")
-        add_opts = [{"key": "empty", "label": self.t("add_empty")}] + [
+        add_opts = [{"key": "empty", "label": self.t("add_variant_empty")}] + [
             {"key": f"copy:{j}", "label": self.t("add_copy", j + 1)} for j in range(len(texts))] + [
             {"key": f"gen:{g}", "label": self.t("add_gen1") if n_gen == 1 else self.t("add_gen", g + 1)}
             for g in range(n_gen)]

@@ -52,3 +52,15 @@ def test_tr_formats_and_falls_back():
     assert tr("en", "app_name") == EN["app_name"]
     assert tr("xx", "app_name") == RU["app_name"]
     assert tr("ru", "no_such_key") == "no_such_key"
+
+
+def test_no_key_is_written_twice():
+    """A repeated key silently replaces the first text (this showed «Пустой вариант» instead of «Ничего не найдено»)."""
+    import ast
+    import pathlib
+    src = pathlib.Path(__file__).parent.parent / "rassylka" / "strings.py"
+    for node in ast.walk(ast.parse(src.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Dict):
+            keys = [k.value for k in node.keys if isinstance(k, ast.Constant)]
+            dups = {k for k in keys if keys.count(k) > 1}
+            assert not dups, dups
