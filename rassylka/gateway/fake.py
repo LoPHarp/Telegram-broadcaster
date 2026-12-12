@@ -96,7 +96,10 @@ class FakeGateway(TelegramGateway):
     def _maybe_fail(self, peer_id):
         q = self.failures.get(peer_id)
         if q:
-            raise q.pop(0)
+            exc = q.pop(0)  # None in the queue = this call goes through (fail a later step of a post)
+            if exc is not None:
+                raise exc
+            return
         if peer_id in self.permanent:
             raise self.permanent[peer_id]
 

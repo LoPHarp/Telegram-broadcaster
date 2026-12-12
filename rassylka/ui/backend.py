@@ -1759,6 +1759,8 @@ class Backend(QObject):
                 extra.append(self.plural("views", r.views))
             if r.status == "sent" and r.variant is not None and nvar.get(r.channel_id, 1) > 1:
                 extra.append(self.t("variant_short", r.variant + 1))
+            if r.status == "error" and r.note == "partial":
+                extra.append(self.t("note_partial"))
             if r.status == "error" and r.error_detail and r.error != "unknown":
                 extra.append(r.error_detail)
             row = {**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),

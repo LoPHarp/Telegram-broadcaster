@@ -61,6 +61,9 @@ MIGRATIONS = (
     ("schedule", "per_day_time", "INTEGER NOT NULL DEFAULT 0"),  # «dates»: every picked day has its own time
     ("schedule", "date_times", "TEXT"),              # JSON {"2026-12-12": "14:30"} for per_day_time
     ("schedule", "nearest", "INTEGER NOT NULL DEFAULT 0"),  # the earliest fitting day instead of a random one
+    # a post of several messages that failed in the middle: JSON {"steps": [[ids]…], "text": …, "variant": …}
+    ("run", "partial", "TEXT"),
+    ("run", "attempt_at", "TEXT"),  # set while the post is being sent: left over = the app died in the middle
 )
 
 DEFAULTS = {

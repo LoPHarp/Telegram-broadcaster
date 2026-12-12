@@ -383,6 +383,25 @@ class Engine:
             self.ensure_planned()
         self.notify("settings")
 
+    # ---------- a send that never finished (the app was closed or crashed in the middle)
+    def handle_interrupted(self) -> int:
+        """Telegram may already have the post: sending it again could make a duplicate. Mark it «check the chat»
+        (with a link to the part we know went out) and plan the next cycle instead."""
+        n = 0
+        for r in self.repo.q("SELECT * FROM run WHERE attempt_at IS NOT NULL AND status IN ('planned','rescheduled')"):
+            ch = self.repo.channel(r.channel_id)
+            if ch is None:
+                continue
+            self._mark_error(r, ch, "interrupted", detail=f"attempt at {r.attempt_at}")
+            self.repo.update_run(r.id, attempt_at=None)
+            self.repo.update_channel(ch.id, last_status="error", last_error="interrupted")
+            log.warning("publication %s to %s was interrupted in the middle of sending", r.id, ch.id)
+            n += 1
+        if n:
+            self.ensure_planned()
+            self.notify("runs")
+        return n
+
     # ---------- missed publications (п.10)
     def handle_missed(self, now: datetime | None = None):
         now = now or self.now()
@@ -454,26 +473,46 @@ class Engine:
         ch = self.repo.channel(run.channel_id)
         now = self.now()
         orig = run.original_planned_at
+        cancelled = False
+        self.repo.update_run(run.id, attempt_at=now)
         try:
-            post, variant = self.content.post_for_send(ch.id, self.rng)
+            try:
+                partial = json.loads(run.partial) if run.partial else None
+            except ValueError:
+                partial = None
+            if partial:
+                # an earlier attempt sent only a part (e.g. the album, then FloodWait): finish the same post,
+                # with the same wording, instead of sending everything again
+                post, variant = self.content.post_for_send(ch.id, self.rng, partial.get("variant"))
+                post.text = partial.get("text", post.text)
+                done = partial.get("steps") or []
+            else:
+                post, variant = self.content.post_for_send(ch.id, self.rng)
+                done = []
             n, lim, ok = check(post, self.premium)
             if not ok:
                 raise errors.TooLong(f"{n}/{lim}")
             missing = [a for a in post.attachments if not os.path.isfile(a.path)]
             if missing:  # say which file, instead of a half-sent post or Telethon's «no such file»
                 raise errors.FileMissing(", ".join(a.name or os.path.basename(a.path) for a in missing))
+            prev = self.repo.last_sent(ch.id) if self.content.detailed and ch.delete_previous else None
+
+            def save_progress(steps):
+                self.repo.update_run(run.id, partial=json.dumps({"steps": steps, "text": post.text,
+                                                                 "variant": variant}, ensure_ascii=False))
+
+            ids = await send_post(self.gw, ch.tg_peer_id, post, self.premium, done, save_progress)
+            # the old announcement goes only after the new one is out: a failed send never leaves the chat empty
             note = None
-            if self.content.detailed and ch.delete_previous:
-                prev = self.repo.last_sent(ch.id)
-                if prev:
-                    try:
-                        await self.gw.delete_messages(ch.tg_peer_id, ids_parse(prev.tg_message_ids))
-                    except Exception:
-                        note = "delete_failed"
-            ids = await send_post(self.gw, ch.tg_peer_id, post, self.premium)
+            if prev:
+                try:
+                    await self.gw.delete_messages(ch.tg_peer_id, ids_parse(prev.tg_message_ids))
+                except Exception:
+                    log.info("previous announcement in %s not deleted", ch.id, exc_info=True)
+                    note = "delete_failed"
             link = self.gw.message_link(ch.tg_peer_id, ids[0], ch.username) if ids else None
             self.repo.update_run(run.id, status="sent", sent_at=self.now(), tg_message_ids=ids, note=note,
-                                 error=None, link=link, variant=variant)
+                                 error=None, link=link, variant=variant, partial=None)
             self.repo.update_channel(ch.id, last_status="ok", last_error=None, last_variant=variant, fail_streak=0)
             self._pause_after_send(self.now())
             self.ensure_planned([ch.id])
@@ -508,13 +547,18 @@ class Engine:
             log.exception("send failed")
             self._fail(run, ch, "unknown", str(e)[:300], detail=f"{type(e).__name__}: {e}"[:300])
             self._pause_after_send(self.now())
+        except asyncio.CancelledError:  # the app is quitting in the middle: the outcome is unknown
+            cancelled = True
+            raise
         finally:
+            if not cancelled:
+                self.repo.update_run(run.id, attempt_at=None)
             self._busy = False
             self.notify("runs")
             self.notify("channels")
 
     def _fail(self, run, ch, code, note=None, detail=None):
-        self.repo.update_run(run.id, status="error", error=code, note=note, sent_at=None, error_detail=detail)
+        self._mark_error(run, ch, code, note, detail)
         streak = (ch.fail_streak or 0) + 1 if code in summary.BLOCKING else 0
         self.repo.update_channel(ch.id, last_status="error", last_error=code, fail_streak=streak)
         if streak >= summary.AUTO_DISABLE_AFTER and self.repo.get_bool("auto_disable"):
@@ -522,12 +566,29 @@ class Engine:
         else:
             self.ensure_planned([ch.id])
 
+    def _mark_error(self, run, ch, code, note=None, detail=None):
+        part = self._partial_ids(run.id)
+        if part:  # a part of the post did go out and stays in the chat: keep its ids and a link to it
+            self.repo.update_run(run.id, status="error", error=code, note=note or "partial", sent_at=None,
+                                 error_detail=detail, tg_message_ids=part,
+                                 link=self.gw.message_link(ch.tg_peer_id, part[0], ch.username))
+        else:
+            self.repo.update_run(run.id, status="error", error=code, note=note, sent_at=None, error_detail=detail)
+
+    def _partial_ids(self, run_id) -> list[int]:
+        r = self.repo.run(run_id)
+        try:
+            steps = (json.loads(r.partial) or {}).get("steps") or [] if r and r.partial else []
+        except (ValueError, AttributeError):
+            return []
+        return [i for x in steps for i in x]
+
     def _account_problem(self, run, ch, e: errors.AccountError):
         """The account itself cannot post (spam limit, login reset, blocked): the other chats would refuse the same
         way, and for a spam limit every new attempt makes it worse. Stop everything and tell the user."""
         detail = str(e)[:300]
         if isinstance(e, errors.SpamLimited):
-            self.repo.update_run(run.id, status="error", error=e.code, sent_at=None, error_detail=detail)
+            self._mark_error(run, ch, e.code, detail=detail)
             self.repo.update_channel(ch.id, last_status="error", last_error=e.code)
             self.repo.set("bot_enabled", False)  # the user switches it on again when the account is fine
             self.ensure_planned([ch.id])
@@ -608,6 +669,7 @@ class Engine:
 
     async def run_forever(self):
         self.halted = None  # started after a (new) login
+        self.handle_interrupted()
         if self.enabled:
             self.handle_missed()
         self.ensure_planned()

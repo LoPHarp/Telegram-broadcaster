@@ -296,10 +296,23 @@ class App:
         # avoids a burst of binding errors while the QML engine dies after its context objects.
         os._exit(0)
 
+    async def _wait_send_done(self, limit: float):
+        """A publication being sent right now is let finish: cut off, it could leave half a post in the chat,
+        and the app would not know whether it went out."""
+        t0 = asyncio.get_event_loop().time()
+        while self.engine._busy and asyncio.get_event_loop().time() - t0 < limit:
+            await asyncio.sleep(0.1)
+
     def run(self):
         with self.loop:
             self.loop.create_task(self.backend.start())
             self.loop.run_forever()
+            try:
+                if self.engine._busy:
+                    self.window.hide()
+                    self.loop.run_until_complete(self._wait_send_done(20))
+            except Exception:
+                log.exception("waiting for the publication to finish")
             try:
                 if self.backend.gw:
                     self.loop.run_until_complete(asyncio.wait_for(self.backend.gw.close(), 5))

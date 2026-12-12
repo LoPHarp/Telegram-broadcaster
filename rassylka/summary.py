@@ -68,7 +68,7 @@ def build(repo: Repo, since: datetime, now: datetime) -> str | None:
 
 # error codes that have a plain-language explanation (why_<code>, why_<code>_short, what_<code>)
 WHY = ("write_forbidden", "banned", "chat_not_found", "too_long", "network", "flood_wait", "slow_mode",
-       "file_missing", "media_invalid", "spam_limited", "auth_lost", "account_banned")
+       "file_missing", "media_invalid", "spam_limited", "auth_lost", "account_banned", "interrupted")
 # errors that come from the chat itself and repeat until someone fixes it — these switch a chat off
 BLOCKING = ("write_forbidden", "banned", "chat_not_found")
 AUTO_DISABLE_AFTER = 2

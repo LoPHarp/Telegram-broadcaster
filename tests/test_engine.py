@@ -336,3 +336,97 @@ def test_lost_login_halts_without_losing_the_publication(engine, repo, content, 
     engine.halted = None  # a new login (run_forever starts again and clears it)
     run(engine.tick())
     assert repo.run(r.id).status == "sent"
+
+
+# ---- a post of several messages that fails in the middle
+def _two_step_post(content, make_file, text="Продам кафе"):
+    content.add_file(None, make_file("a.jpg"))
+    content.add_file(None, make_file("b.jpg"))
+    content.repo.set_global_caption_mode(False)  # album first, then the text as a reply
+    content.set_global_text(text)
+
+
+def test_partial_send_is_finished_not_repeated(engine, repo, content, clock, gw, make_file):
+    (cid,) = setup(engine, repo, content, 1)
+    _two_step_post(content, make_file, "{Продам|Отдам} кафе")
+    peer = repo.channel(cid).tg_peer_id
+    r = _due(engine, repo, clock)
+    gw.failures[peer] = [None, errors.FloodWait(seconds=120)]  # the album goes out, the text hits FloodWait
+    run(engine.tick())
+    r1 = repo.run(r.id)
+    assert r1.status == "rescheduled" and r1.partial
+    assert [x.kind for x in gw.sent] == ["album"]
+    import json
+    saved_text = json.loads(r1.partial)["text"]
+    clock.t += timedelta(minutes=3)
+    run(engine.tick())
+    assert [x.kind for x in gw.sent] == ["album", "text"]  # the album is not sent a second time
+    album, text = gw.sent
+    assert text.reply_to == album.ids[0] and text.text == saved_text  # the same wording as the first attempt
+    done = repo.run(r.id)
+    assert done.status == "sent" and ids_parse(done.tg_message_ids) == album.ids + text.ids and not done.partial
+
+
+def test_partial_send_then_refused_keeps_the_sent_part(engine, repo, content, clock, gw, make_file):
+    (cid,) = setup(engine, repo, content, 1)
+    _two_step_post(content, make_file)
+    peer = repo.channel(cid).tg_peer_id
+    r = _due(engine, repo, clock)
+    gw.failures[peer] = [None, errors.WriteForbidden("CHAT_SEND_PLAIN_FORBIDDEN")]
+    run(engine.tick())
+    r1 = repo.run(r.id)
+    assert r1.status == "error" and r1.note == "partial"
+    assert ids_parse(r1.tg_message_ids) == gw.sent[0].ids and r1.link
+
+
+def test_old_announcement_deleted_only_after_the_new_one_is_out(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    repo.update_channel(cid, delete_previous=1)
+    peer = repo.channel(cid).tg_peer_id
+    _due(engine, repo, clock)
+    run(engine.tick())
+    first = ids_parse(repo.runs(cid, ("sent",))[0].tg_message_ids)
+    clock.t = planned(repo)[0]
+    gw.failures[peer] = [errors.WriteForbidden()]
+    run(engine.tick())
+    assert gw.deleted == []  # the new one failed: the old one stays in the chat
+    clock.t = planned(repo)[0]
+    run(engine.tick())
+    assert gw.deleted == [(peer, first)]
+    order = [x.kind for x in gw.sent]
+    assert order == ["text", "text"]
+
+
+def test_send_cut_off_by_quitting_is_not_repeated(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    r = _due(engine, repo, clock)
+    gw.send_delay = 5
+
+    async def quit_in_the_middle():
+        t = asyncio.ensure_future(engine.tick())
+        await asyncio.sleep(0.05)
+        t.cancel()  # the app quits while Telegram is answering
+        try:
+            await t
+        except asyncio.CancelledError:
+            pass
+    run(quit_in_the_middle())
+    gw.send_delay = 0
+    assert repo.run(r.id).attempt_at  # left over: nobody knows whether the post went out
+    assert engine.handle_interrupted() == 1  # the next start
+    r2 = repo.run(r.id)
+    assert r2.status == "error" and r2.error == "interrupted" and not r2.attempt_at
+    assert repo.active_runs(cid)  # the next cycle is planned instead of a possible duplicate now
+    assert repo.channel(cid).fail_streak == 0
+
+
+def test_normal_outcomes_clear_the_attempt_mark(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    r = _due(engine, repo, clock)
+    gw.failures[repo.channel(cid).tg_peer_id] = [errors.FloodWait(seconds=60)]
+    run(engine.tick())
+    assert not repo.run(r.id).attempt_at
+    clock.t += timedelta(minutes=2)
+    run(engine.tick())
+    assert repo.run(r.id).status == "sent" and not repo.run(r.id).attempt_at
+    assert engine.handle_interrupted() == 0

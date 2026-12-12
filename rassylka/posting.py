@@ -84,18 +84,36 @@ def build_plan(post: Post) -> list:
     return steps
 
 
-async def send_post(gw: TelegramGateway, peer, post: Post, premium: bool) -> list[int]:
+async def send_post(gw: TelegramGateway, peer, post: Post, premium: bool, done: list | None = None,
+                    on_step=None) -> list[int]:
+    """Sends the post step by step (albums, then the text). Returns all message ids.
+
+    done: ids of the steps already sent by an earlier attempt that failed in the middle — those steps are not
+    sent again (no duplicates after FloodWait / slow mode / a dropped connection).
+    on_step(done) is called after every sent step, so the caller can store the progress.
+    A failure carries the progress so far in `error.done`."""
     n, lim, ok = check(post, premium)
     if not ok:
         raise TooLong(f"{n}/{lim}")
-    ids: list[int] = []
-    first_id = None
-    for step in build_plan(post):
-        if isinstance(step, AlbumStep):
-            got = await gw.send_album(peer, step.files, step.caption)
-            if first_id is None and got:
-                first_id = got[0]
-            ids += got
-        else:
-            ids.append(await gw.send_text(peer, step.text, first_id if step.reply_to_first else None))
-    return ids
+    done = [list(x) for x in (done or [])]
+    first_id = next((x[0] for x in done if x), None)
+    for i, step in enumerate(build_plan(post)):
+        if i < len(done):
+            continue
+        try:
+            if isinstance(step, AlbumStep):
+                got = list(await gw.send_album(peer, step.files, step.caption))
+            else:
+                got = [await gw.send_text(peer, step.text, first_id if step.reply_to_first else None)]
+        except Exception as e:
+            try:
+                e.done = done
+            except AttributeError:  # exceptions without a __dict__
+                pass
+            raise
+        if first_id is None and got:
+            first_id = got[0]
+        done.append(got)
+        if on_step:
+            on_step(done)
+    return [i for x in done for i in x]
