@@ -363,3 +363,43 @@ def test_language_switch_is_seen_at_once(bk):
     assert bk.lang == "en" and bk.s["app_name"] == "Rassylka" or bk.lang == "en"
     bk.setLang("ru")
     assert bk.t("app_name") == "Рассылка"
+
+
+def test_logout_lets_the_publication_on_its_way_finish(bk):
+    async def go():
+        old = bk._engine_task = asyncio.ensure_future(asyncio.sleep(100))
+        bk.engine._busy = True
+        t = asyncio.ensure_future(bk._logout())
+        await asyncio.sleep(0.15)
+        assert not old.cancelled() and bk.engine.hold, "waits while sending, starts nothing new"
+        bk.engine._busy = False
+        await asyncio.sleep(0.2)
+        assert old.cancelled() and not bk.engine.hold
+        t.cancel()
+
+    asyncio.run(go())
+
+
+def test_password_protection_waits_for_the_sender_and_holds_new_sends(bk, monkeypatch):
+    seen = []
+
+    class Store:
+        def protected(self):
+            return False
+
+        async def protect(self, gw, pw):
+            seen.append(("protect", bk.engine.hold, bk.engine._busy))
+            return gw
+
+    bk.store = Store()
+
+    async def go():
+        bk.engine._busy = True
+        t = asyncio.ensure_future(bk._switch_protection(True, "pw"))
+        await asyncio.sleep(0.15)
+        assert seen == [] and bk.engine.hold
+        bk.engine._busy = False
+        await asyncio.wait_for(t, 2)
+
+    asyncio.run(go())
+    assert seen == [("protect", True, False)] and not bk.engine.hold

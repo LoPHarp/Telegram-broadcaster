@@ -199,11 +199,18 @@ class LoginPart(Signals):
         self.spawn(self._switch_protection(False, pw))
 
     async def _switch_protection(self, on: bool, pw: str):
-        from ... import vault
         if not self.store or not self.gw:
             return
-        while self.engine._busy:  # never swap the connection in the middle of a publication
-            await asyncio.sleep(0.2)
+        self.engine.hold = True  # no new publication starts while the connection is swapped
+        try:
+            await self.engine.wait_idle()  # and the one on its way finishes first
+            await self._swap_protection(on, pw)
+        finally:
+            self.engine.hold = False
+            self.engine.notify("settings")
+
+    async def _swap_protection(self, on: bool, pw: str):
+        from ... import vault
         try:
             gw = await (self.store.protect(self.gw, pw) if on else self.store.unprotect(self.gw, pw))
         except vault.WrongPassword:
@@ -255,6 +262,12 @@ class LoginPart(Signals):
         self.spawn(self._logout())
 
     async def _logout(self):
+        # a publication on its way finishes first (cut off, it would come back as «interrupted, check the chat»)
+        self.engine.hold = True
+        try:
+            await self.engine.wait_idle(30)
+        finally:
+            self.engine.hold = False
         if self._engine_task:
             self._engine_task.cancel()
             self._engine_task = None

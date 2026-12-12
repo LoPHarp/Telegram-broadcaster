@@ -47,6 +47,7 @@ class Engine:
         self._summary_retry_at: datetime | None = None
         # an account problem that stops sending until the user logs in again (auth_lost / account_banned)
         self.halted: str | None = None
+        self.hold = False  # a short pause while the connection is swapped (password protection on/off)
 
     # ---------- helpers
     def notify(self, kind: str = "runs"):
@@ -555,7 +556,7 @@ class Engine:
 
     async def tick(self) -> int | None:
         """Sends at most one due publication. Returns run id or None."""
-        if not self.enabled or self._busy or self.halted:
+        if not self.enabled or self._busy or self.halted or self.hold:
             return None
         now = self.now()
         nxt = self._next_allowed()
@@ -799,6 +800,16 @@ class Engine:
         if n:
             self.notify("views")
         return n
+
+    async def wait_idle(self, limit: float | None = None) -> bool:
+        """Waits until no publication is on its way (at most `limit` seconds). True when idle."""
+        loop = asyncio.get_running_loop()
+        t0 = loop.time()
+        while self._busy:
+            if limit is not None and loop.time() - t0 >= limit:
+                return False
+            await asyncio.sleep(0.1)
+        return True
 
     # ---------- loop
     def next_publication(self):
