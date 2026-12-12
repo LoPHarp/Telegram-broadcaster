@@ -124,6 +124,7 @@ Item {
                             anchors.fill: parent
                             spacing: 6
                             visible: root.centerKind === "editor" && root.step === 0
+                            Appear {}
                             Island {
                                 Layout.fillWidth: true; Layout.fillHeight: true
                                 EditorArea {
@@ -159,6 +160,7 @@ Item {
                             anchors.fill: parent
                             spacing: 6
                             visible: root.centerKind === "editor" && root.step === 1
+                            Appear {}
                             Island {
                                 Layout.fillHeight: true
                                 Layout.preferredWidth: Math.max(370, Math.min(root.prW + 60, center.width * 0.42))
@@ -174,9 +176,11 @@ Item {
                             visible: root.centerKind !== "editor"
                             SettingsPage { id: settingsPage; anchors.fill: parent; visible: root.centerKind === "settings"
                                            onExportRequested: root.act.exportSettings(); onImportRequested: root.act.importSettings()
-                                           onWarnRequested: (t) => root.act.warn(t) }
-                            AccountPage { anchors.fill: parent; visible: root.centerKind === "account"; onLogoutRequested: root.act.logout() }
-                            BigCalendarPage { anchors.fill: parent; visible: root.centerKind === "calendar" }
+                                           onWarnRequested: (t) => root.act.warn(t)
+                                           Appear {} }
+                            AccountPage { anchors.fill: parent; visible: root.centerKind === "account"; onLogoutRequested: root.act.logout()
+                                          Appear {} }
+                            BigCalendarPage { anchors.fill: parent; visible: root.centerKind === "calendar"; Appear {} }
                         }
                     }
                     Island {

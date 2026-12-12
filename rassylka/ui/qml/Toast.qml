@@ -7,11 +7,15 @@ Rectangle {
     width: Math.min(label.implicitWidth + 32, 560); height: 32; radius: Theme.radius
     color: Theme.panel; border.color: kind === "error" ? Theme.error : Theme.borderStrong
     opacity: 0; visible: opacity > 0
+    transform: Translate { id: lift }
     Text { id: label; anchors.centerIn: parent; width: parent.width - 24; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
            color: t.kind === "error" ? Theme.errorText : Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font }
     SequentialAnimation {
         id: anim
-        NumberAnimation { target: t; property: "opacity"; to: 1; duration: Theme.d(150) }
+        ParallelAnimation {
+            NumberAnimation { target: t; property: "opacity"; to: 1; duration: Theme.d(170) }
+            NumberAnimation { target: lift; property: "y"; from: Theme.anim ? 10 : 0; to: 0; duration: Theme.d(220); easing.type: Easing.OutCubic }
+        }
         PauseAnimation { duration: 3200 }
         NumberAnimation { target: t; property: "opacity"; to: 0; duration: Theme.d(250) }
     }

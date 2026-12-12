@@ -50,6 +50,9 @@ Rectangle {
             id: stack
             x: 24; y: 20; width: Math.min(620, parent.width - 48)
             currentIndex: root.section
+            onCurrentIndexChanged: if (Theme.anim) secFade.restart()
+            NumberAnimation { id: secFade; target: stack; property: "opacity"; from: 0; to: 1; duration: Theme.d(170)
+                              easing.type: Easing.OutCubic }
             // pause
             ColumnLayout {
                 spacing: 10

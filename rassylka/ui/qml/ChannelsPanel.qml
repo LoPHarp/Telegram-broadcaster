@@ -59,6 +59,9 @@ Rectangle {
             clip: true
             model: backend.channelModel
             boundsBehavior: Flickable.StopAtBounds
+            add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.d(220); easing.type: Easing.OutCubic } }
+            remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.d(160) } }
+            displaced: Transition { NumberAnimation { property: "y"; duration: Theme.d(220); easing.type: Easing.OutCubic } }
             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded; width: 6 }
             section.property: "group"
             section.delegate: Item {

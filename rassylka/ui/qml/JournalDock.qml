@@ -75,13 +75,19 @@ Rectangle {
                 }
             }
             StackLayout {
+                id: jStack
                 anchors.top: thead.bottom; anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
                 currentIndex: root.tab
+                onCurrentIndexChanged: if (Theme.anim) tabFade.restart()
+                NumberAnimation { id: tabFade; target: jStack; property: "opacity"; from: 0.2; to: 1; duration: Theme.d(150) }
                 ListView {
                     id: upList
                     clip: true
                     model: backend.upcomingModel
                     boundsBehavior: Flickable.StopAtBounds
+                    add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.d(220); easing.type: Easing.OutCubic } }
+                    remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.d(160) } }
+                    displaced: Transition { NumberAnimation { property: "y"; duration: Theme.d(220); easing.type: Easing.OutCubic } }
                     ScrollBar.vertical: ScrollBar { width: 6 }
                     delegate: JournalRow { width: upList.width; cols: root.cols; d: model
                                            onSendNow: root.sendNowRequested(model.id, model.channel) }
@@ -101,6 +107,9 @@ Rectangle {
                     clip: true
                     model: backend.historyModel
                     boundsBehavior: Flickable.StopAtBounds
+                    add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.d(220); easing.type: Easing.OutCubic } }
+                    remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.d(160) } }
+                    displaced: Transition { NumberAnimation { property: "y"; duration: Theme.d(220); easing.type: Easing.OutCubic } }
                     ScrollBar.vertical: ScrollBar { width: 6 }
                     delegate: JournalRow { width: histList.width; cols: root.cols; d: model }
                     footer: Text { visible: histList.count === 0; text: backend.s.journal_empty_hist; color: Theme.text2; height: Theme.rowH
@@ -111,6 +120,9 @@ Rectangle {
                     clip: true
                     model: backend.problemModel
                     boundsBehavior: Flickable.StopAtBounds
+                    add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.d(220); easing.type: Easing.OutCubic } }
+                    remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Theme.d(160) } }
+                    displaced: Transition { NumberAnimation { property: "y"; duration: Theme.d(220); easing.type: Easing.OutCubic } }
                     ScrollBar.vertical: ScrollBar { width: 6 }
                     delegate: JournalRow { width: probList.width; cols: root.cols; d: model }
                     footer: Text { visible: probList.count === 0; text: backend.s.journal_empty_problems; color: Theme.text2; height: Theme.rowH
