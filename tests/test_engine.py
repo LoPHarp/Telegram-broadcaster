@@ -358,7 +358,7 @@ def test_partial_send_is_finished_not_repeated(engine, repo, content, clock, gw,
     assert [x.kind for x in gw.sent] == ["album"]
     import json
     saved_text = json.loads(r1.partial)["text"]
-    clock.t += timedelta(minutes=3)
+    clock.t += timedelta(minutes=11)  # after the FloodWait and the usual pause that the album started
     run(engine.tick())
     assert [x.kind for x in gw.sent] == ["album", "text"]  # the album is not sent a second time
     album, text = gw.sent

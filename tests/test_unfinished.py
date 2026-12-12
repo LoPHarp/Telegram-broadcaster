@@ -2,7 +2,7 @@
 finishes it instead of sending it all again; when it cannot be finished, it stays in the journal as «ушло не
 целиком» with a link to the part that went out. Found by the long simulation (tests/sim.py)."""
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from rassylka import errors
 from rassylka.db import ids_parse
@@ -66,3 +66,26 @@ def test_unfinished_has_words_everywhere(engine):
     assert "unfinished" in summary.WHY
     for lang in LANGS.values():
         assert lang["err_unfinished"] and lang["why_unfinished_short"]
+
+
+def test_a_part_that_went_out_counts_for_the_pause(engine, repo, content, clock, gw, make_file):
+    ids = setup(engine, repo, content, 2)
+    content.add_file(None, make_file("a.jpg"))
+    repo.set_global_caption_mode(False)
+    r = _due(engine, repo, clock)
+    repo.set("next_send_allowed", "")
+    gw.failures[repo.channel(r.channel_id).tg_peer_id] = [None, errors.SlowMode("x", seconds=30)]
+    asyncio.run(engine.tick())  # the album went, the text waits for slow mode
+    allowed = repo.get("next_send_allowed")
+    assert allowed, "the next chat waits the usual pause after the album"
+    from rassylka.db import dt_parse
+    assert dt_parse(allowed) - clock.t >= timedelta(minutes=4)
+    assert len(ids) == 2
+
+
+def test_the_rest_of_a_half_sent_post_goes_before_the_next_chat(engine, repo, content, clock, gw, make_file):
+    ids, r = _half_sent(engine, repo, content, clock, gw, make_file, n=3)
+    clock.t = max(datetime.fromisoformat(x.planned_at) for x in repo.active_runs()) + timedelta(hours=1)
+    repo.set("next_send_allowed", "")
+    asyncio.run(engine.tick())  # everything is due: the half-sent one is finished first
+    assert [x.kind for x in gw.sent] == ["album", "text"] and repo.run(r.id).status == "sent"

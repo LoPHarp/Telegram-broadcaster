@@ -569,9 +569,6 @@ class Engine:
         if not self.enabled or self._busy or self.halted or self.hold:
             return None
         now = self.now()
-        nxt = self._next_allowed()
-        if nxt and now < nxt:
-            return None
         due = self.due_runs(now)
         for r in list(due):
             ch = self.repo.channel(r.channel_id)
@@ -583,7 +580,14 @@ class Engine:
                 else:
                     self.repo.ex("DELETE FROM run WHERE id=?", r.id)
                 due.remove(r)
-        if not due or self._hold_for_limit(due, now):
+        if not due:
+            return None
+        nxt = self._next_allowed()
+        if nxt and now < nxt:
+            return None
+        # a post half in the chat (the album went, the text did not) is finished before the next chat's post
+        due.sort(key=lambda r: (not r.partial, r.planned_at))
+        if not due[0].partial and self._hold_for_limit(due, now):
             return None
         run = due[0]
         await self.send_run(run)
@@ -595,6 +599,7 @@ class Engine:
         now = self.now()
         orig = run.original_planned_at
         cancelled = False
+        steps_before = 0
         self.repo.update_run(run.id, attempt_at=now)
         try:
             try:
@@ -610,6 +615,7 @@ class Engine:
             else:
                 post, variant = self.content.post_for_send(ch.id, self.rng)
                 done = []
+            steps_before = len(done)
             n, lim, ok = check(post, self.premium)
             if not ok:
                 raise errors.TooLong(f"{n}/{lim}")
@@ -646,6 +652,7 @@ class Engine:
             self.repo.set("next_send_allowed", dt_str(t))
             self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
                                  note="flood_wait", error_arg=max(1, round(e.seconds / 60)))
+            self._pause_if_part_went(e, steps_before)
         except errors.SlowMode as e:
             log.info("run %s: slow mode in chat %s, %s s", run.id, ch.id, e.seconds)
             lo, _ = self.gap()
@@ -654,8 +661,10 @@ class Engine:
                           self.busy_times(exclude_run=run.id), lo) or now + timedelta(seconds=e.seconds + 60)
             self.repo.update_run(run.id, planned_at=t, status="rescheduled", original_planned_at=orig or run.planned_at,
                                  note="slow_mode", error_arg=max(1, round(e.seconds / 60)))
+            self._pause_if_part_went(e, steps_before)
         except errors.NetworkError as e:
             log.warning("run %s: no connection (%s)", run.id, e)
+            self._pause_if_part_went(e, steps_before)
             now = self.now()
             s = self.schedule_for(ch)
             ref = self._ref_time(run)
@@ -685,6 +694,17 @@ class Engine:
             self._busy = False
             self.notify("runs")
             self.notify("channels")
+
+    def _pause_if_part_went(self, e, steps_before: int):
+        """A part of the post went out before the failure (an album, then the text hit slow mode): that counts as
+        a publication for the pause between chats — the next chat does not get its post a second later."""
+        if len(getattr(e, "done", None) or []) <= steps_before:
+            return
+        lo, hi = self.gap()
+        t = self.now() + timedelta(seconds=self.rng.uniform(lo * 60, hi * 60))
+        cur = self._next_allowed()
+        if cur is None or t > cur:
+            self.repo.set("next_send_allowed", dt_str(t))
 
     def _fail(self, run, ch, code, note=None, detail=None):
         log.warning("run %s: chat %s refused: %s %s", run.id, ch.id, code, detail or "")
