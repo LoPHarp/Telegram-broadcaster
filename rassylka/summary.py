@@ -76,3 +76,29 @@ AUTO_DISABLE_AFTER = 2
 
 def window_start(now: datetime) -> datetime:
     return now - timedelta(days=1)
+
+
+MESSAGE_LIMIT = 4000  # Telegram takes up to 4096 characters in one message; a little room is left
+
+
+def split(text: str, limit: int = MESSAGE_LIMIT) -> list[str]:
+    """The summary in messages Telegram accepts: with hundreds of chats one day's list is longer than one message.
+    Cut between lines (a line longer than the limit is cut as it is)."""
+    from .textfmt import utf16_len  # Telegram counts UTF-16 units: an emoji in a chat name is two
+    out, cur = [], ""
+    for line in text.split("\n"):
+        while utf16_len(line) > limit:
+            if cur:
+                out.append(cur)
+                cur = ""
+            out.append(line[:limit])
+            line = line[limit:]
+        cand = f"{cur}\n{line}" if cur else line
+        if utf16_len(cand) > limit:
+            out.append(cur)
+            cur = line
+        else:
+            cur = cand
+    if cur.strip():
+        out.append(cur)
+    return [m.strip("\n") for m in out if m.strip()]

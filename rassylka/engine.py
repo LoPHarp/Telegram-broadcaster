@@ -44,6 +44,7 @@ class Engine:
         self._last_tick: datetime | None = None
         self._busy = False
         self._views_at: datetime | None = None
+        self._summary_retry_at: datetime | None = None
         # an account problem that stops sending until the user logs in again (auth_lost / account_banned)
         self.halted: str | None = None
 
@@ -702,19 +703,32 @@ class Engine:
     # ---------- daily summary to «Избранное»
     async def maybe_send_summary(self):
         now = self.now()
-        if not summary.due(self.repo, now):
+        if not summary.due(self.repo, now) or (self._summary_retry_at and now < self._summary_retry_at):
             return False
-        last = dt_parse(self.repo.get("summary_last") or None)
+        prev = self.repo.get("summary_last")
+        last = dt_parse(prev or None)
         since = max(last, summary.window_start(now)) if last else summary.window_start(now)
         text = summary.build(self.repo, since, now)
-        self.repo.set("summary_last", dt_str(now))
-        if text:
-            try:
-                await self.gw.send_text(SAVED, text)
-            except Exception:
-                log.exception("summary not sent")
-                return False
-        return bool(text)
+        self.repo.set("summary_last", dt_str(now))  # set first: a failure must not repeat it every 30 seconds
+        if not text:
+            return False
+        parts = summary.split(text)
+        sent = 0
+        try:
+            for part in parts:
+                await self.gw.send_text(SAVED, part)
+                sent += 1
+        except errors.NetworkError:
+            if not sent:  # no internet: the same summary is tried again a little later
+                self.repo.set("summary_last", prev)
+                self._summary_retry_at = now + NETWORK_RETRY
+            log.warning("summary not sent: no connection (%d of %d messages went out)", sent, len(parts))
+            return False
+        except Exception:
+            log.exception("summary not sent (%d of %d messages went out)", sent, len(parts))
+            return False
+        self._summary_retry_at = None
+        return True
 
     # ---------- views of recent posts (channels only: Telegram does not count views in groups)
     async def refresh_views(self, force=False):
