@@ -157,3 +157,14 @@ def test_api_keys_saved_keep_other_lines(tmp_path):
 def test_bad_api_keys_are_refused(bk):
     assert bk.saveApiKeys("12ab", "0123456789abcdef0123456789abcdef")
     assert bk.saveApiKeys("123456", "too-short")
+
+
+def test_editor_marks_a_vanished_file(bk, tmp_path):
+    src = tmp_path / "photo.jpg"
+    src.write_bytes(b"x")
+    bk.content.add_file(None, str(src))
+    bk.refresh_editor()
+    assert bk.editor["missing"] == 0 and not bk.editor["atts"][0]["missing"]
+    os.remove(bk.repo.attachments("global", 0, None)[0].file_path)  # e.g. an antivirus or a manual clean-up
+    bk.refresh_editor()
+    assert bk.editor["missing"] == 1 and bk.editor["atts"][0]["missing"]

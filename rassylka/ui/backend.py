@@ -896,7 +896,7 @@ class Backend(QObject):
         n, lim, ok = posting.check(post, self.engine.premium)
         shown = spin.spin(text, random.Random(self._preview_seed)) if has_spin else text
         att_rows = [{"id": a.id, "url": file_url(a.file_path), "kind": a.kind, "name": a.name or os.path.basename(a.file_path),
-                     "size": fmt_size(a.size or 0)} for a in atts]
+                     "size": fmt_size(a.size or 0), "missing": not os.path.isfile(a.file_path)} for a in atts]
         media = [a for a in att_rows if a["kind"] in ("photo", "video")]
         docs = [a for a in att_rows if a["kind"] == "document"]
         from ..textfmt import to_html
@@ -916,6 +916,7 @@ class Backend(QObject):
             "deletePrevious": bool(ch.delete_previous) if ch else False,
             "previewHtml": to_html(shown.strip()), "media": media, "docs": docs,
             "previewEmpty": not text.strip() and not att_rows,
+            "missing": sum(1 for a in att_rows if a["missing"]),
             "time": datetime.now().strftime("%H:%M"),
         }
         self.editorChanged.emit()

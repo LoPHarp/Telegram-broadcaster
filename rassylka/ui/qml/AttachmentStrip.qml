@@ -75,6 +75,16 @@ Rectangle {
                         Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: modelData.size; color: Theme.text2
                                font.pixelSize: 10; font.family: Theme.mono } }
                 }
+                Rectangle {  // the file was deleted from the program's folder: sending this post would fail
+                    anchors.fill: parent; radius: Theme.radiusSmall; visible: !!modelData.missing
+                    color: "#D92B1D20"; border.color: Theme.error
+                    Column { anchors.centerIn: parent; spacing: 3; width: parent.width - 10
+                        Icon { name: "warn"; size: 16; anchors.horizontalCenter: parent.horizontalCenter; color: Theme.errorText }
+                        Text { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: backend.s.att_missing
+                               color: Theme.errorText; wrapMode: Text.WordWrap; font.pixelSize: 10; font.family: Theme.font } }
+                    MouseArea { id: missMa; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                    Tip { text: backend.s.att_missing_tip; shown: missMa.containsMouse }
+                }
                 Rectangle { anchors.fill: parent; radius: Theme.radiusSmall; color: "transparent"; border.color: Theme.text2
                             visible: hov.hovered }
                 Rectangle {
@@ -124,6 +134,8 @@ Rectangle {
         id: sum
         visible: root.width > 520
         anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
-        text: root.summary; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
+        text: backend.editor.missing ? Theme.tr("att_missing_n", [backend.editor.missing]) : root.summary
+        color: backend.editor.missing ? Theme.errorText : Theme.text2
+        font.pixelSize: Theme.fsSmall; font.family: Theme.font
     }
 }
