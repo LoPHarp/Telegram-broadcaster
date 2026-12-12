@@ -1891,7 +1891,15 @@ class Backend(QObject):
         chans = {c.id: c for c in self.repo.channels()}
         detailed = self.mode == "detailed"
         up, hist, probs = [], [], []
-        for r in self.repo.active_runs():
+        active = list(self.repo.active_runs())
+        # which variant each upcoming post gets (in-turn order): the chat's posts in time order
+        nxt: dict[int, list] = {}
+        for cid in {r.channel_id for r in active if r.channel_id in chans}:
+            mine = sorted((r for r in active if r.channel_id == cid), key=lambda r: r.planned_at)
+            seq = self.content.upcoming_variants(cid, len(mine))
+            if seq:
+                nxt.update({r.id: v for r, v in zip(mine, seq)})
+        for r in active:
             ch = chans.get(r.channel_id)
             if not ch or (self._j_channel and r.channel_id != self._j_channel):
                 continue
@@ -1912,7 +1920,9 @@ class Backend(QObject):
             elif r.note == "send_now":
                 note = self.t("note_send_now")
             own = detailed and self.content.has_own(ch.id)
-            details = " · ".join(x for x in (self._countdown(t), self.t("label_own" if own else "label_shared"), note) if x)
+            var = self.t("variant_n_lower", nxt[r.id] + 1) if r.id in nxt else ""
+            details = " · ".join(x for x in (self._countdown(t), self.t("label_own" if own else "label_shared"), var, note)
+                                 if x)
             up.append({**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
                        "countdown": self._countdown(t), "status": r.status, "statusText": self.t(f"st_{r.status}"),
                        "note": note, "details": details})

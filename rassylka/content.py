@@ -538,6 +538,17 @@ class Content:
         later = [i for i in usable if i > ch.last_variant]
         return later[0] if later else usable[0]
 
+    def upcoming_variants(self, cid, n: int) -> list[int] | None:
+        """Which variants the next n posts of this chat get (in-turn order; None when picked at random or when
+        there is only one usable variant)."""
+        texts = self.send_variants(cid)
+        usable = [i for i, t in enumerate(texts) if to_plain(t).strip()] or [0]
+        if len(usable) == 1 or self.repo.get("variant_order") == "random" or n <= 0:
+            return None
+        first = self.next_variant(cid)
+        k = usable.index(first)
+        return [usable[(k + j) % len(usable)] for j in range(n)]
+
     def post_for_send(self, cid, rng: random.Random | None = None, variant: int | None = None) -> tuple[Post, int]:
         """The post exactly as it goes out: chosen variant with substitutions resolved. Returns (post, variant)."""
         texts = self.send_variants(cid) if cid else self.variants(None)[0]

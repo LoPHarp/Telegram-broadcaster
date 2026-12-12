@@ -699,3 +699,19 @@ def test_backup_carries_templates(tmp_path, make_file):
     assert t.name == "Мой шаблон" and t.text == "Текст шаблона"
     (f,) = b.attachments("template", t.id)
     assert os.path.getsize(f.file_path) == 25
+
+
+def test_upcoming_variants_follow_the_turn(tmp_path):
+    from rassylka.content import Content
+    repo = Repo(":memory:")
+    c = Content(repo, str(tmp_path / "f"))
+    a = repo.add_channel(-1, "A", "group")
+    c.set_global_text("один")
+    assert c.upcoming_variants(a, 3) is None  # one variant: nothing to say
+    c.add_variant(None, None)
+    c.set_variant(None, 1, "два")
+    c.add_variant(None, None)  # empty: skipped
+    repo.update_channel(a, last_variant=0)
+    assert c.upcoming_variants(a, 3) == [1, 0, 1]
+    repo.set("variant_order", "random")
+    assert c.upcoming_variants(a, 3) is None
