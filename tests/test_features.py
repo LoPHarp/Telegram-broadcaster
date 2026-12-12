@@ -503,7 +503,6 @@ def test_own_day_time_queues_common_chats_without_warning(engine, repo, content)
 
 
 def test_nearest_day_takes_earliest_weekday(engine, repo, content):
-    from datetime import time
     from rassylka.schedule import Schedule
     (a,) = setup(engine, repo, content, 1)
     engine.set_schedule(None, Schedule(cycle_start=MON, weekdays=[4, 5, 6], nearest=True))

@@ -15,7 +15,7 @@ os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Basic")
 if sys.platform.startswith("linux") and not os.environ.get("QT_QPA_PLATFORMTHEME"):
     os.environ["QT_QPA_PLATFORMTHEME"] = "xdgdesktopportal"
 
-from PySide6.QtCore import QEvent, QObject, Property, QSize, Qt, QUrl, Signal, Slot  # noqa: E402
+from PySide6.QtCore import QEvent, QObject, Property, Qt, QUrl, Signal  # noqa: E402
 from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon, QImage  # noqa: E402
 from PySide6.QtQml import QQmlApplicationEngine  # noqa: E402
 from PySide6.QtQuick import QQuickImageProvider, QQuickWindow, QSGRendererInterface  # noqa: E402

@@ -12,7 +12,7 @@ from . import spin
 from .db import Repo, dt_str
 from .gateway.base import MediaFile
 from .posting import Post, classify
-from .textfmt import to_plain, visible_len
+from .textfmt import to_plain
 
 
 class Content:

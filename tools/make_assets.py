@@ -2,7 +2,7 @@
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parents[1] / "rassylka" / "assets"
 OUT.mkdir(parents=True, exist_ok=True)
