@@ -9,7 +9,15 @@ NAME = "Rassylka"
 def _command() -> str:
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}" --minimized'
-    return f'"{sys.executable}" -m rassylka --minimized'
+    # from the sources: «-m rassylka» works only from the project folder, and Windows starts autorun programs
+    # in another one — so the full path of run.py; pythonw.exe so that no console window pops up
+    exe = sys.executable
+    if sys.platform == "win32" and exe.lower().endswith("python.exe"):
+        w = exe[:-len("python.exe")] + "pythonw.exe"
+        if os.path.exists(w):
+            exe = w
+    run = Path(__file__).resolve().parents[1] / "run.py"
+    return f'"{exe}" "{run}" --minimized'
 
 
 def _desktop_file() -> Path:

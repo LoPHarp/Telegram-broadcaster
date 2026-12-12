@@ -103,3 +103,22 @@ def test_log_file_is_written_and_rotated(tmp_path):
         for h in saved[0]:
             root.addHandler(h)
         root.setLevel(saved[1])
+
+
+def test_autostart_command_from_sources_has_full_path():
+    from rassylka import autostart
+    cmd = autostart._command()
+    assert "run.py" in cmd and "--minimized" in cmd and "-m rassylka" not in cmd
+
+
+def test_removing_a_chat_keeps_the_other_times(bk):
+    from datetime import datetime
+    from rassylka.db import dt_parse
+    ids = [bk.repo.add_channel(-100 - i, f"Чат {i}", "group") for i in range(3)]
+    bk.content.set_global_text("Текст")
+    bk.engine.ensure_planned()
+    before = {r.channel_id: r.planned_at for r in bk.repo.active_runs()}
+    assert len(before) == 3 and all(dt_parse(t) > datetime.now() for t in before.values())
+    bk.removeChannel(ids[0])
+    after = {r.channel_id: r.planned_at for r in bk.repo.active_runs()}
+    assert after == {k: v for k, v in before.items() if k != ids[0]}

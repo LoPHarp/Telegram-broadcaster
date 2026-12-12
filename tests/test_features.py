@@ -227,6 +227,15 @@ def test_views_loaded_for_channels_only(engine, repo, content, clock, gw):
     assert run(engine.refresh_views()) == 0  # not more often than every 30 min
 
 
+def test_views_one_request_per_channel(engine, repo, content, clock, gw):
+    ch_id = repo.add_channel(-1001000000001, "Канал", "channel")
+    for i in range(5):
+        rid = repo.add_run(ch_id, clock.t - timedelta(days=i))
+        repo.update_run(rid, status="sent", sent_at=clock.t - timedelta(days=i), tg_message_ids=[1000 + i])
+    assert run(engine.refresh_views()) == 5
+    assert gw.views_requests == 1
+
+
 # ---------------------------------------------------------------- old database gets the new columns
 def test_migration_adds_columns(tmp_path):
     p = tmp_path / "old.db"

@@ -649,21 +649,26 @@ class Engine:
         since = dt_str(now - timedelta(days=VIEWS_DAYS))
         n = 0
         chans = {c.id: c for c in self.repo.channels()}
+        # one request per channel for all its recent posts (was: one request per post, every 30 minutes)
+        by_chan: dict = defaultdict(list)
         for r in self.repo.q("SELECT * FROM run WHERE status='sent' AND tg_message_ids IS NOT NULL AND sent_at>=?",
                              since):
             ch = chans.get(r.channel_id)
             ids = ids_parse(r.tg_message_ids)
-            if not ch or ch.kind != "channel" or not ids:
-                continue
+            if ch and ch.kind == "channel" and ids:
+                by_chan[ch.id].append((r, ids[0]))
+        for cid, items in by_chan.items():
+            ch = chans[cid]
             try:
-                got = await self.gw.get_views(ch.tg_peer_id, ids[:1])
+                got = await self.gw.get_views(ch.tg_peer_id, [mid for _, mid in items][:100])
             except Exception:
                 log.info("views for %s not loaded", ch.id)
                 continue
-            v = got.get(ids[0])
-            if v is not None:
-                self.repo.update_run(r.id, views=v, views_at=now)
-                n += 1
+            for r, mid in items:
+                v = got.get(mid)
+                if v is not None:
+                    self.repo.update_run(r.id, views=v, views_at=now)
+                    n += 1
         if n:
             self.notify("views")
         return n

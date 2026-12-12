@@ -123,6 +123,7 @@ class FakeGateway(TelegramGateway):
         return "demo-session" if self.authorized else None
 
     async def get_views(self, peer_id, ids):
+        self.views_requests = getattr(self, "views_requests", 0) + 1
         # demo: grows with the message id so the journal shows believable numbers
         members = next((m for p, _t, _k, m, *_r in DEMO_DIALOGS if p == peer_id), 1000)
         return {i: int(members * (0.08 + (i % 7) / 50)) for i in ids}

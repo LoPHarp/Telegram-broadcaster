@@ -1177,7 +1177,9 @@ class Backend(QObject):
         if self._selected == cid:
             self._selected = 0
             self._tab = "general"
-        self.engine.replan()
+        # the other chats keep their times (a full replan used to draw new times for every chat,
+        # including publications already moved after a missed start)
+        self.engine.ensure_planned()
         self.refresh_all()
         self.editorReset.emit()
 
