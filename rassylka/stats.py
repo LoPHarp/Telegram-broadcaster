@@ -65,6 +65,8 @@ def compute(repo: Repo, now: datetime, period: str = "30", channel_id: int | Non
     per: dict[int, dict] = defaultdict(lambda: {"sent": 0, "errors": 0, "views": 0, "viewed": 0})
     last_err: dict[int, tuple] = {}
     for r in cur:
+        if r.status not in ("sent", "error"):
+            continue  # a chat with only skipped posts has nothing to draw
         c = per[r.channel_id]
         if r.status == "sent":
             c["sent"] += 1

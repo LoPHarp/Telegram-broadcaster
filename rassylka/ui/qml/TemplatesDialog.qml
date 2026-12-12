@@ -20,7 +20,9 @@ ModalPopup {
         }
         return out
     }
-    readonly property bool nameTaken: nameField.text.trim() !== "" && backend.templateExists(nameField.text)
+    // (backend.templates in the binding: re-check when the list changes)
+    readonly property bool nameTaken: nameField.text.trim() !== "" && backend.templates.length >= 0
+                                      && backend.templateExists(nameField.text)
 
     function show(focusSave) {
         draft = backend.templateDraft()
@@ -33,6 +35,7 @@ ModalPopup {
         if (draft.empty) return
         backend.saveTemplate(nameField.text)
         draft = backend.templateDraft()
+        nameField.text = ""
     }
     function use(t, asNew) {
         if (!asNew && !draft.empty && !(busyRow === t.id && busyKind === "replace")) { busyRow = t.id; busyKind = "replace"; return }

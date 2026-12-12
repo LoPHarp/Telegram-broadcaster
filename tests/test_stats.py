@@ -59,3 +59,11 @@ def test_axis_is_round():
     for v in range(0, 500):
         top, st = nice_axis(v)
         assert top >= v and top % st == 0 and top // st <= 4
+
+
+def test_skipped_only_chat_is_not_a_row(repo):
+    a, b = add_channels(repo, 2)
+    _run(repo, a, NOW - timedelta(days=1), "sent")
+    _run(repo, b, NOW - timedelta(days=2), "skipped")
+    s = compute(repo, NOW, "30")
+    assert [c["id"] for c in s["byChat"]] == [a] and s["totals"]["skipped"] == 1
