@@ -298,3 +298,44 @@ def test_templates_save_and_insert_from_the_editor(bk, tmp_path):
     assert bk.renameTemplate(t["id"], "Аренда") and bk.templates[0]["name"] == "Аренда"
     bk.deleteTemplate(t["id"])
     assert bk.templates == []
+
+
+def test_odd_setting_values_are_ignored(bk):
+    bk.setSetting("gapMin", 6)
+    for bad in ("", None, "abc", "1.5x"):
+        bk.setSetting("gapMin", bad)
+        bk.setSetting("dailyLimit", bad)
+        bk.setSetting("missedDist", bad)
+    assert bk.settings["gapMin"] == 6
+
+
+def test_restore_waits_for_a_publication_on_its_way(bk, tmp_path):
+    from rassylka import backup
+    bk.repo.add_channel(-1001, "Чат", "group", 10)
+    path = backup.export(bk.repo, str(tmp_path / "copy"))
+    bk.repo.update_channel(bk.repo.channels()[0].id, title="Другое")
+
+    async def go():
+        bk.engine._busy = True  # sending right now
+        bk.importSettings(path)
+        await asyncio.sleep(0.05)
+        assert bk.repo.channels()[0].title == "Другое", "not restored under the sender"
+        bk.engine._busy = False
+        await asyncio.sleep(0.5)
+
+    asyncio.run(go())
+    assert bk.repo.channels()[0].title == "Чат"
+
+
+def test_daily_backup_runs_in_the_background(bk):
+    bk.repo.add_channel(-1001, "Чат", "group", 10)
+
+    async def go():
+        bk.daily_backup()
+        job = bk._backup_job
+        bk.daily_backup()  # a second call while it runs starts nothing
+        assert bk._backup_job is job
+        await job
+
+    asyncio.run(go())
+    assert len(os.listdir(bk.backups_dir)) == 1

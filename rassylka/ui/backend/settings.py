@@ -1,6 +1,7 @@
 """Settings, days off, backups, interface scale, window layout, keeping the PC awake."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -42,6 +43,13 @@ class SettingsPart(Signals):
 
     @Slot(str, "QVariant")
     def setSetting(self, key, value):
+        try:
+            self._set_setting(key, value)
+        except (TypeError, ValueError):  # an empty or odd value from a field: keep what was there
+            log.info("setting %s: value %r ignored", key, value)
+            self.settingsChanged.emit()
+
+    def _set_setting(self, key, value):
         r = self.repo
         if key == "gapMin":
             lo = max(1, int(value))
@@ -169,9 +177,21 @@ class SettingsPart(Signals):
 
     @Slot("QVariant")
     def importSettings(self, url):
+        path = self._local(url)
+        if self.engine._busy:  # a publication is on its way: restore right after it (it uses the chat list)
+            self.spawn(self._import_when_idle(path))
+        else:
+            self._import(path)
+
+    async def _import_when_idle(self, path):
+        while self.engine._busy:
+            await asyncio.sleep(0.2)
+        self._import(path)
+
+    def _import(self, path):
         from ... import backup
         try:
-            backup.restore(self.repo, self.content.files_dir, self._local(url))
+            backup.restore(self.repo, self.content.files_dir, path)
         except backup.BadBackup:
             self.toast.emit(self.t("import_bad"), "error")
             return
@@ -257,14 +277,28 @@ class SettingsPart(Signals):
         return os.path.join(self.data_dir, "backups")
 
     def daily_backup(self):
-        """A copy of the set-up (chats, texts, pictures, schedules) once a day, the last 7 kept."""
+        """A copy of the set-up (chats, texts, pictures, schedules) once a day, the last 7 kept. Written in a
+        background thread: with videos attached the copy takes seconds, and the window must not freeze."""
         from ... import backup
+        if getattr(self, "_backup_job", None) is not None and not self._backup_job.done():
+            return
+        day = self.engine.now().date()
+        if os.path.exists(os.path.join(self.backups_dir, f"rassylka-{day.isoformat()}.rassylka")):
+            return
+
+        def job():
+            try:
+                path = backup.auto_backup(self.repo, self.backups_dir, day)
+                if path:
+                    log.info("daily backup: %s", path)
+            except Exception:  # noqa: BLE001 — a full disk must not break the app
+                log.exception("daily backup failed")
         try:
-            path = backup.auto_backup(self.repo, self.backups_dir, self.engine.now().date())
-            if path:
-                log.info("daily backup: %s", path)
-        except Exception:  # noqa: BLE001 — a full disk must not break the app
-            log.exception("daily backup failed")
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            job()  # no event loop (tests, tools): at once
+            return
+        self._backup_job = loop.run_in_executor(None, job)
 
     @Slot()
     def openBackups(self):
