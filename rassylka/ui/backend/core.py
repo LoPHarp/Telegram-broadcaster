@@ -151,7 +151,10 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
     # ------------------------------------------------------------------ language & strings
     @Property(str, notify=Signals.langChanged)
     def lang(self):
-        return self.repo.get("language") or "ru"
+        # read for every string on the screen: kept in memory, read again after a change or a restored copy
+        if getattr(self, "_lang", None) is None:
+            self._lang = self.repo.get("language") or "ru"
+        return self._lang
 
     @Property("QVariantMap", notify=Signals.langChanged)
     def s(self):
@@ -161,6 +164,7 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
     def setLang(self, lang):
         if lang in LANGS and lang != self.lang:
             self.repo.set("language", lang)
+            self._lang = None
             self.langChanged.emit()
             self.tabsChanged.emit()
             self.refresh_all()

@@ -260,11 +260,12 @@ class SchedulePart(Signals):
         common_ids = {c.id for c in self.engine.common_channels()}
         own_scope = [c for c in scope if c.id not in common_ids]
         common_scope = [c for c in scope if c.id in common_ids]
+        active = self.repo.active_runs()  # once (was read again for every chat: slow with hundreds of them)
         for ch in own_scope + common_scope[:1]:
             s = self.engine.schedule_for(ch)
             ids = {ch.id} if ch.id not in common_ids else common_ids
             planned_cycles = {cycle_index(s, dt_parse(r.original_planned_at or r.planned_at).date())
-                              for r in self.repo.active_runs() if r.channel_id in ids}
+                              for r in active if r.channel_id in ids}
             n0 = max(0, cycle_index(s, today))
             n1 = cycle_index(s, end)
             for n in range(n0, n1 + 1):

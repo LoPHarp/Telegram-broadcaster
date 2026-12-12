@@ -198,6 +198,7 @@ class SettingsPart(Signals):
         except OSError as e:
             self.toast.emit(str(e), "error")
             return
+        self._lang = None  # the copy may bring another language
         self._tabs = ["general"] + [k for k in self._tabs if k in TOOL_TABS]
         self._active, self._selected, self._variant = "general", 0, 0
         self.engine.replan()

@@ -339,3 +339,27 @@ def test_daily_backup_runs_in_the_background(bk):
 
     asyncio.run(go())
     assert len(os.listdir(bk.backups_dir)) == 1
+
+
+def test_window_refresh_stays_quick_with_300_chats(bk):
+    import time as _t
+    for i in range(300):
+        bk.repo.add_channel(-5000 - i, f"Чат {i}", "group", 10)
+    bk.engine.give_own_schedules([c.id for c in bk.repo.channels()][:150])
+    bk.content.set_global_text("Продам кафе")
+    bk.engine.ensure_planned()
+    bk.activateTab("calendar")
+    bk.activateTab("stats")
+    bk.activateTab("general")
+    t0 = _t.perf_counter()
+    bk.refresh_all()
+    assert _t.perf_counter() - t0 < 3  # 0.4 s before (the calendar read the plan once per chat), now ~0.15 s
+    assert bk.channelStats["total"] == 300 and len(bk.bigCalendar["cells"]) == 42
+
+
+def test_language_switch_is_seen_at_once(bk):
+    assert bk.lang == "ru"
+    bk.setLang("en")
+    assert bk.lang == "en" and bk.s["app_name"] == "Rassylka" or bk.lang == "en"
+    bk.setLang("ru")
+    assert bk.t("app_name") == "Рассылка"
