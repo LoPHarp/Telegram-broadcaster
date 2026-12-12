@@ -296,7 +296,8 @@ class Engine:
         cid=None or a chat on the common schedule → every chat of the common schedule."""
         ch0 = self.repo.channel(cid) if cid else None
         same = ch0 is None or not self.has_own_schedule(ch0)
-        targets = [c for c in self.repo.channels() if c.enabled
+        flying = self._in_flight_channels()
+        targets = [c for c in self.repo.channels() if c.enabled and c.id not in flying
                    and ((same and not self.has_own_schedule(c)) or (not same and c.id == cid))]
         now = self.now()
         not_before = now + timedelta(minutes=2)
@@ -365,6 +366,11 @@ class Engine:
         s.time_to = time(min(23, end // 60), end % 60 if end // 60 <= 23 else 59)
         self.set_schedule(cid if own else None, s)
 
+    def _in_flight_channels(self) -> set:
+        """Chats whose publication is being sent right now (it must not be moved or deleted under the sender)."""
+        return {r.channel_id for r in self.repo.q("SELECT channel_id FROM run WHERE attempt_at IS NOT NULL"
+                                                   " AND status IN ('planned','rescheduled')")}
+
     def set_channel_enabled(self, cid, on: bool):
         self.repo.update_channel(cid, enabled=int(on))
         if on:
@@ -405,7 +411,8 @@ class Engine:
     # ---------- missed publications (п.10)
     def handle_missed(self, now: datetime | None = None):
         now = now or self.now()
-        missed = [r for r in self.repo.active_runs() if dt_parse(r.planned_at) < now - MISSED_GRACE]
+        missed = [r for r in self.repo.active_runs() if dt_parse(r.planned_at) < now - MISSED_GRACE
+                  and not r.attempt_at]  # one being sent right now is not missed
         if not missed:
             return
         policy = self.repo.get("missed_policy")
@@ -458,7 +465,7 @@ class Engine:
         """The chat's planned publication goes at once (the pause between chats still applies). It counts for
         its own cycle: the next one is planned as usual, so the chat does not get two posts in one cycle."""
         r = self.repo.run(run_id)
-        if r is None or r.status not in ("planned", "rescheduled"):
+        if r is None or r.status not in ("planned", "rescheduled") or r.attempt_at:
             return False
         self.repo.update_run(r.id, planned_at=self.now(), original_planned_at=r.original_planned_at or r.planned_at,
                              note="send_now")
@@ -521,6 +528,13 @@ class Engine:
         if nxt and now < nxt:
             return None
         due = self.due_runs(now)
+        for r in list(due):
+            ch = self.repo.channel(r.channel_id)
+            if ch is None or not ch.enabled:  # left over from a change made in the middle of something else
+                log.warning("run %s: chat %s is %s, the publication is dropped", r.id, r.channel_id,
+                            "gone" if ch is None else "switched off")
+                self.repo.ex("DELETE FROM run WHERE id=?", r.id)
+                due.remove(r)
         if not due or self._hold_for_limit(due, now):
             return None
         run = due[0]
