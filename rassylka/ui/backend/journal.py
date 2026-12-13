@@ -175,6 +175,7 @@ class JournalPart(Signals):
         self.history.set_items(hist)
         self.problems.set_items(probs)
         self.journalChanged.emit()
+        self.overviewChanged.emit()
 
     @Slot(str)
     def openLink(self, url):

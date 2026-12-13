@@ -103,3 +103,4 @@ class Signals:
     statsChanged = Signal()
     templatesChanged = Signal()
     spreadChanged = Signal()
+    overviewChanged = Signal()

@@ -54,3 +54,22 @@ def test_bridge_edits_the_queue_and_spread_draft(bk):  # noqa: F811
     bk.startSpread()
     bk.cancelSpread()
     assert not bk.spread["active"]
+
+
+def test_overview_next_queue_and_attention(bk):  # noqa: F811
+    for i in range(4):
+        bk.repo.add_channel(-100100 - i, f"Чат {i}", "group", 100)
+    bk.content.set_global_text("Продам кафе")
+    bk.engine.replan()
+    bk.refresh_all()
+    ov = bk.overview
+    assert ov["hasNext"] and ov["next"]["runId"] and ov["next"]["channel"].startswith("Чат")
+    assert sum(len(g["items"]) for g in ov["queue"]) == 4
+    assert len(ov["bars"]) == 5 and ov["okText"] == "—" and ov["sent"] == 0
+    assert ov["attention"] == []
+    bk.toggleBot()
+    assert [a["acts"][0]["key"] for a in bk.overview["attention"]] == ["bot-on"]
+    ch = bk.repo.channels()[0]
+    bk.repo.ex("UPDATE channel SET enabled=0, disabled_reason='no_rights' WHERE id=?", ch.id)
+    keys = [a["acts"][0]["key"] for a in bk.overview["attention"]]
+    assert f"chat:{ch.id}" in keys

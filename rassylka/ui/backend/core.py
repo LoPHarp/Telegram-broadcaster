@@ -22,6 +22,7 @@ from .common import PALETTE, ZOOMS, Signals
 from .editor import EditorPart
 from .journal import JournalPart
 from .login import LoginPart
+from .overview import OverviewPart
 from .schedule import SchedulePart
 from .settings import SettingsPart
 from .tabs import TabsPart
@@ -30,7 +31,7 @@ log = logging.getLogger(__name__)
 
 
 class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePart, JournalPart, ArrangePart,
-              SettingsPart):
+              OverviewPart, SettingsPart):
     def __init__(self, repo: Repo, content: Content, engine: Engine, gw: TelegramGateway | None, data_dir: str,
                  demo: bool = False, api_ok: bool = True, store=None, parent=None):
         super().__init__(parent)
