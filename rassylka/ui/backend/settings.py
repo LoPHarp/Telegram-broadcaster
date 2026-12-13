@@ -13,7 +13,7 @@ from PySide6.QtGui import QDesktopServices
 
 from ... import autostart
 from ...db import t_parse, t_str
-from .common import ACCENTS, ADVISED_GAP, LAYOUT_DEFAULTS, TOOL_TABS, ZOOMS, Signals, _dmy
+from .common import ACCENTS, ADVISED_GAP, LAYOUT_DEFAULTS, TOOL_TABS, UI_VARIANTS, ZOOMS, Signals, _dmy
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +32,8 @@ class SettingsPart(Signals):
                 "animations": r.get("animations"), "keepAwake": r.get_bool("keep_awake"),
                 "theme": r.get("theme") or "dark", "fontSize": r.get("font_size") or "normal",
                 "density": r.get("density") or "normal",
+                "uiVariant": r.get("ui_variant") if r.get("ui_variant") in UI_VARIANTS else UI_VARIANTS[0],
+                "uiVariants": list(UI_VARIANTS),
                 "premium": self.engine.premium, "accent": r.get("accent") or ACCENTS[0], "accents": list(ACCENTS),
                 "variantOrder": r.get("variant_order"), "autoDisable": r.get_bool("auto_disable"),
                 "summaryDaily": r.get_bool("summary_daily"),
@@ -83,6 +85,8 @@ class SettingsPart(Signals):
             r.set("font_size", value)
         elif key == "density" and value in ("normal", "compact"):
             r.set("density", value)
+        elif key == "uiVariant" and value in UI_VARIANTS:
+            r.set("ui_variant", value)
         elif key == "keepAwake":
             r.set("keep_awake", bool(value))
             self.update_power()

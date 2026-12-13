@@ -13,6 +13,7 @@ ADVISED_GAP = 3  # below this pause between chats the settings warn (the user ma
 AVATAR_TTL = 24 * 3600
 LAYOUT_DEFAULTS = {"channelsW": 250, "propsW": 280, "journalH": 200, "previewW": 330,
                    "channelsOn": True, "propsOn": True, "journalOn": True}
+UI_VARIANTS = ("pult", "planner", "messenger", "classic")  # layouts of the main window, the first is the default
 TOOL_TABS = ("settings", "account", "calendar", "stats")
 # seconds between connection attempts while Telegram is unreachable at startup (Windows autostart often runs
 # before the network is up): quick at first, then once a minute
