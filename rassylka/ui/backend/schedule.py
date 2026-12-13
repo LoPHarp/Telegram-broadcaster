@@ -376,11 +376,17 @@ class SchedulePart(Signals):
                 best = min(cand, key=lambda d: (len(others.get(d, [])), abs(d.weekday() - 3)))
                 state[best] = "advised"
         cells = []
+        draft = getattr(self, "_spread", None) or []
+        draft_from = {rid for rid, _ in draft}
+        draft_to = [(rid, self.repo.run(rid).channel_id, t) for rid, t in draft
+                    if self.repo.run(rid) and self.repo.run(rid).channel_id in chans]
         for d in days:
-            items = [{"time": dt_parse(r.planned_at).strftime("%H:%M"), "channel": chans[r.channel_id].title,
-                      "mine": r.channel_id in mine_ids, "status": r.status}
+            items = [{"id": r.id, "time": dt_parse(r.planned_at).strftime("%H:%M"), "channel": chans[r.channel_id].title,
+                      "mine": r.channel_id in mine_ids, "status": r.status, "ghost": r.id in draft_from}
                      for r in sorted(mine.get(d, []) + others.get(d, []), key=lambda r: r.planned_at)]
-            cells.append({"day": d.day, "date": d.isoformat(), "inMonth": d.month == first.month, "today": d == today,
+            cells.append({"draft": [{"time": t.strftime("%H:%M"), "channel": chans[cid].title}
+                                    for rid, cid, t in draft_to if t.date() == d],
+                          "day": d.day, "date": d.isoformat(), "inMonth": d.month == first.month, "today": d == today,
                           "state": state[d], "picked": d in picked, "window": d in window and d not in picked,
                           "n": order.get(d, 0),
                           "time": t_str(s.date_times[d]) if s.day_mode == "dates" and s.per_day_time and d in s.date_times else "",

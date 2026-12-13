@@ -45,8 +45,8 @@ class JournalPart(Signals):
         self.stateChanged.emit()
 
     def _row_base(self, r, ch):
-        return {"id": r.id, "channel": ch.title, "avatar": file_url(ch.avatar_path), "initials": initials(ch.title),
-                "color": color_for(ch.tg_peer_id)}
+        return {"id": r.id, "cid": ch.id, "channel": ch.title, "avatar": file_url(ch.avatar_path),
+                "initials": initials(ch.title), "color": color_for(ch.tg_peer_id)}
 
     @staticmethod
     def _done_status(r) -> str:
@@ -147,7 +147,9 @@ class JournalPart(Signals):
                                  if x)
             up.append({**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
                        "countdown": self._countdown(t), "status": r.status, "statusText": self.t(f"st_{r.status}"),
-                       "note": note, "details": details})
+                       "note": note, "details": details, "iso": t.isoformat(timespec="minutes"),
+                       "time": t.strftime("%H:%M"), "dayIso": t.date().isoformat(),
+                       "dayText": self._when_long(t).split(" · ")[0]})
         done = self.repo.q("SELECT * FROM run WHERE status IN ('sent','error','skipped')"
                            " ORDER BY COALESCE(sent_at, planned_at) DESC LIMIT 300")
         nvar = {c.id: len(self.content.send_variants(c.id)) for c in chans.values()}
@@ -160,7 +162,8 @@ class JournalPart(Signals):
                 continue
             t = dt_parse(r.sent_at or r.planned_at)
             err, extra = self._done_texts(r, nvar.get(r.channel_id, 1))
-            row = {**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
+            row = {**self._row_base(r, ch), "iso": t.isoformat(timespec="minutes"),
+                   "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
                    "status": st, "statusText": self.t(f"st_{st}"), "errorText": err, "link": r.link or "",
                    "details": " · ".join(x for x in [err] + extra if x)}
             hist.append(row)

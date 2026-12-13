@@ -16,6 +16,7 @@ from ...gateway.base import TelegramGateway
 from ...power import KeepAwake
 from ...strings import LANGS, tr
 from ..models import ListModel
+from .arrange import ArrangePart
 from .channels import ChannelsPart
 from .common import PALETTE, ZOOMS, Signals
 from .editor import EditorPart
@@ -28,7 +29,8 @@ from .tabs import TabsPart
 log = logging.getLogger(__name__)
 
 
-class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePart, JournalPart, SettingsPart):
+class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePart, JournalPart, ArrangePart,
+              SettingsPart):
     def __init__(self, repo: Repo, content: Content, engine: Engine, gw: TelegramGateway | None, data_dir: str,
                  demo: bool = False, api_ok: bool = True, store=None, parent=None):
         super().__init__(parent)
@@ -62,6 +64,7 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
         self._big_month = date.today().replace(day=1)
         self._plan_month = date.today().replace(day=1)
         self._plan_calendar: dict = {}
+        self._spread = None  # draft of «Раскидать автоматически»: [(run_id, new time)]
         self._pick_anchor: date | None = None
         repo.set("mode", "detailed")  # the simple mode is gone: one detailed interface
         self._cal_all = False
@@ -97,8 +100,8 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
                                    "error", "errorText", "members", "deletePrevious", "sub", "subKind", "group"],
                                   parent=self)
         self.upcoming = ListModel(["id", "channel", "avatar", "initials", "color", "when", "date", "countdown", "status",
-                                   "statusText", "note", "details"], parent=self)
-        hist_roles = ["id", "channel", "avatar", "initials", "color", "when", "date", "status", "statusText",
+                                   "statusText", "note", "details", "cid", "iso", "time", "dayIso", "dayText"], parent=self)
+        hist_roles = ["id", "cid", "iso", "channel", "avatar", "initials", "color", "when", "date", "status", "statusText",
                       "errorText", "link", "details"]
         self.history = ListModel(hist_roles, parent=self)
         self.problems = ListModel(hist_roles, parent=self)

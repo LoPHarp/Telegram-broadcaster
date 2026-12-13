@@ -102,3 +102,4 @@ class Signals:
     chatCheckChanged = Signal()
     statsChanged = Signal()
     templatesChanged = Signal()
+    spreadChanged = Signal()
