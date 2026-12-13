@@ -73,3 +73,26 @@ def test_overview_next_queue_and_attention(bk):  # noqa: F811
     bk.repo.ex("UPDATE channel SET enabled=0, disabled_reason='no_rights' WHERE id=?", ch.id)
     keys = [a["acts"][0]["key"] for a in bk.overview["attention"]]
     assert f"chat:{ch.id}" in keys
+
+
+def test_variant_names_are_kept_and_follow_removal(bk):  # noqa: F811
+    c = bk.content
+    c.set_global_text("Первый")
+    c.add_variant(None)
+    c.add_variant(None)
+    assert c.variant_names(None) == ["", "", ""]
+    c.set_variant_name(None, 1, "  Для   кафе ")
+    assert c.variant_names(None) == ["", "Для кафе", ""]
+    bk.refresh_editor()
+    assert bk.editor["variantNames"] == ["", "Для кафе", ""]
+    bk.renameVariant(2, "Вакансия")
+    assert c.variant_names(None) == ["", "Для кафе", "Вакансия"]
+    c.remove_variant(None, 0)  # the names move with their variants
+    assert c.variant_names(None) == ["Для кафе", "Вакансия"]
+    bk.renameVariant(0, "")  # empty → «Вариант N» again
+    assert c.variant_names(None) == ["", "Вакансия"]
+    cid = bk.repo.add_channel(-100100, "Чат", "group", 100)
+    c.set_variant_name(cid, 0, "Свой")
+    assert c.variant_names(cid) == ["Свой", ""]  # a chat shows the general variants
+    c.apply_global_to_channel(cid)
+    assert c.variant_names(cid) == ["", ""]

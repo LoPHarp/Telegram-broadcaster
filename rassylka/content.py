@@ -1,6 +1,7 @@
 """Shared text rule (п.5): NULL override = inherit the general text/attachments."""
 from __future__ import annotations
 
+import json
 import os
 import random
 import re
@@ -185,10 +186,41 @@ class Content:
             out[j2] = k if k < 0 else (k - 1 if k > idx else k)
         return out
 
+    # ---- own names of variants («Вариант 1» can be called «Для кафе»); empty = the default «Вариант N»
+    @staticmethod
+    def _names_key(cid) -> str:
+        return f"variant_names_{cid or 0}"
+
+    def variant_names(self, cid) -> list[str]:
+        try:
+            raw = json.loads(self.repo.get(self._names_key(cid)) or "[]")
+        except ValueError:
+            raw = []
+        n = len(self.variants(cid or None)[0])
+        return [str(x) for x in raw[:n]] + [""] * (n - len(raw[:n]))
+
+    def set_variant_name(self, cid, idx: int, name: str):
+        names = self.variant_names(cid)
+        if not 0 <= idx < len(names):
+            return
+        names[idx] = " ".join((name or "").split())[:40]
+        while names and not names[-1]:
+            names.pop()
+        self.repo.set(self._names_key(cid), json.dumps(names, ensure_ascii=False) if names else "")
+
+    def _drop_variant_name(self, cid, idx: int):
+        names = self.variant_names(cid)
+        if 0 <= idx < len(names):
+            names.pop(idx)
+            while names and not names[-1]:
+                names.pop()
+            self.repo.set(self._names_key(cid), json.dumps(names, ensure_ascii=False) if names else "")
+
     def remove_variant(self, cid, idx: int):
         shown, _ = self.variants(cid)
         if len(shown) <= 1 or not 0 <= idx < len(shown):
             return
+        self._drop_variant_name(cid, idx)
         if not cid:
             self._detach_general_variant(idx)
             shown, _ = self.variants(None)
@@ -419,6 +451,7 @@ class Content:
     def remove_channel(self, cid):
         """The chat leaves the list with its texts, files (those no one else uses), schedule and journal."""
         files = self.repo.attachments("channel", cid, None)
+        self.repo.set(self._names_key(cid), "")
         self.repo.remove_channel(cid)
         for path in {a.file_path for a in files}:
             if not self.repo.file_in_use(path):
@@ -429,6 +462,7 @@ class Content:
 
     # ---- manual overrides of the rule
     def apply_global_to_channel(self, cid):
+        self.repo.set(self._names_key(cid), "")
         self.repo.clear_attachments("channel", cid)
         self.repo.set_extra_variants("channel", cid, [])
         self.repo.set_text_sources("channel", cid, {})
@@ -441,6 +475,7 @@ class Content:
     def apply_global_to_all(self, text: bool = True, attachments: bool = True):
         for ch in self.repo.channels():
             if text:
+                self.repo.set(self._names_key(ch.id), "")
                 self.repo.update_channel(ch.id, text_override=None, caption_mode_override=None)
                 self.repo.set_extra_variants("channel", ch.id, [])
                 self.repo.set_text_sources("channel", ch.id, {})

@@ -85,6 +85,7 @@ class EditorPart(Signals):
             "addOptions": add_opts,
             "count": n, "limit": lim, "tooLong": n > lim, "atts": att_rows,
             "variant": self._variant, "variants": len(texts), "spin": has_spin,
+            "variantNames": self.content.variant_names(cid or None),
             "mediaFrom": key(media_c), "mediaOptions": media_opts,
             "combos": spin.count(text) if has_spin else 1,
             "captionLimit": posting.CAPTION_LIMIT_PREMIUM if self.engine.premium else posting.CAPTION_LIMIT,
@@ -139,6 +140,12 @@ class EditorPart(Signals):
         self.editorReset.emit()
         if cid:
             self.refresh_channels()
+
+    @Slot(int, str)
+    def renameVariant(self, i, name):
+        """The own name of a variant tab; an empty name brings back «Вариант N»."""
+        self.content.set_variant_name(self._editor_cid() or None, i, name)
+        self.refresh_editor()
 
     @Slot(int)
     def removeVariant(self, i):

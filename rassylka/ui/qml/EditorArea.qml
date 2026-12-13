@@ -97,7 +97,16 @@ Item {
                         id: sheet
                         readonly property bool cur: index === root.ed.variant
                         readonly property bool canRemove: (root.ed.variants || 1) > 1
-                        y: 4; width: sl.implicitWidth + (canRemove ? 46 : 32); height: parent.height - 4
+                        property bool renaming: false
+                        readonly property string label: ((root.ed.variantNames || [])[index]) || Theme.tr("variant_n", [index + 1])
+                        function startRename() { sheet.renaming = true; ren.text = ((root.ed.variantNames || [])[index]) || ""
+                                                 ren.forceActiveFocus() }
+                        function finishRename(save) {
+                            if (!sheet.renaming) return
+                            sheet.renaming = false
+                            if (save) backend.renameVariant(index, ren.text)
+                        }
+                        y: 4; width: Math.max(sl.implicitWidth, sheet.renaming ? 120 : 0) + (canRemove ? 66 : 52); height: parent.height - 4
                         color: cur ? Theme.panel : (sh.hovered ? Theme.hover : "transparent")
                         border.color: cur ? Theme.borderStrong : "transparent"
                         // the current sheet merges into the block below
@@ -107,11 +116,34 @@ Item {
                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                                     onClicked: (m) => m.button === Qt.MiddleButton && sheet.canRemove ? root.removeVariantRequested(index)
-                                                                                                   : backend.setVariant(index) }
-                        Text { id: sl; x: 16; anchors.verticalCenter: parent.verticalCenter
-                               text: Theme.tr("variant_n", [index + 1]); color: sheet.cur ? Theme.text : Theme.text2
+                                                                                                   : backend.setVariant(index)
+                                    onDoubleClicked: (m) => { if (m.button === Qt.LeftButton) sheet.startRename() } }
+                        Text { id: sl; x: 16; anchors.verticalCenter: parent.verticalCenter; visible: !sheet.renaming
+                               text: sheet.label; color: sheet.cur ? Theme.text : Theme.text2; elide: Text.ElideRight
+                               width: Math.min(implicitWidth, 220)
                                font.pixelSize: Theme.fs; font.family: Theme.font; font.weight: sheet.cur ? Font.DemiBold : Font.Normal }
-                        IconBtn { visible: sheet.canRemove && (sheet.cur || sh.hovered)
+                        // renaming in place: Enter saves, Esc cancels, an empty name brings back «Вариант N»
+                        Rectangle {
+                            visible: sheet.renaming
+                            x: 10; width: parent.width - (sheet.canRemove ? 52 : 38); height: 22; anchors.verticalCenter: parent.verticalCenter
+                            color: Theme.bg; border.color: Theme.accent; radius: Theme.radius
+                            TextInput {
+                                id: ren
+                                anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6; verticalAlignment: TextInput.AlignVCenter
+                                color: Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font; maximumLength: 40; clip: true
+                                selectByMouse: true; selectionColor: Theme.accentSoft; selectedTextColor: Theme.selText
+                                onAccepted: sheet.finishRename(true)
+                                Keys.onEscapePressed: sheet.finishRename(false)
+                                onActiveFocusChanged: if (!activeFocus) sheet.finishRename(true)
+                                Text { visible: ren.text === ""; anchors.fill: parent; verticalAlignment: Text.AlignVCenter
+                                       text: Theme.tr("variant_n", [index + 1]); color: Theme.text3; font: ren.font }
+                            }
+                        }
+                        IconBtn { visible: !sheet.renaming && (sheet.cur || sh.hovered)
+                                  anchors.right: parent.right; anchors.rightMargin: sheet.canRemove ? 26 : 6; anchors.verticalCenter: parent.verticalCenter
+                                  icon: "pencil"; size: 20; iconSize: 11; tip: backend.s.variant_rename
+                                  onClicked: sheet.startRename() }
+                        IconBtn { visible: sheet.canRemove && !sheet.renaming && (sheet.cur || sh.hovered)
                                   anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
                                   icon: "close"; size: 20; iconSize: 10; tip: backend.s.variant_remove
                                   onClicked: root.removeVariantRequested(index) }
