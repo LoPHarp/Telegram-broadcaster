@@ -61,6 +61,9 @@ async def scenario(app: App):
         if p == "ads-chat":
             b.openChannel(ch.id)
             qml("mainScreen.goto('ads')")
+        elif p.startswith("ads-chat:"):      # объявление чата по названию, например ads-chat:Объявления Кипр
+            b.openChannel([c for c in app.repo.channels() if c.title == p.split(":", 1)[1]][0].id)
+            qml("mainScreen.goto('ads')")
         elif p == "schedule-chat":
             b.openChannel(ch.id)
             qml("mainScreen.goto('schedule')")

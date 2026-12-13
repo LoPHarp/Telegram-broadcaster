@@ -61,14 +61,27 @@ Card {
             }
             // все чаты: у каждого видно, откуда его объявление; выключенные — приглушены (включаются на странице «Чаты»)
             Cap { text: backend.s.ad_chats; Layout.leftMargin: 6; Layout.topMargin: 6 }
-            Repeater {
-                model: backend.channelModel
-                Item1 {
-                    compact: true; dim: !model.enabled
-                    cur: root.shownChat === model.id; title: model.title
-                    sub: (model.own ? backend.s.label_own : backend.s.ad_from_general) + (model.enabled ? "" : " · " + backend.s.target_off)
-                    thumb: model.avatar; icon: "docPlain"
-                    onClicked: { backend.activateTab("ch:" + model.id); root.picked() }
+            // список чатов прокручивается сам и занимает не больше ~4,5 строк, чтобы шаблоны всегда были на виду
+            Flickable {
+                id: chatList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(chatCol.implicitHeight, Math.round(140 * Theme.grow))
+                contentHeight: chatCol.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
+                layer.enabled: !Theme.shaders
+                ScrollBar.vertical: ScrollBar { width: 6; policy: chatList.contentHeight > chatList.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+                ColumnLayout {
+                    id: chatCol
+                    width: chatList.width - (chatList.contentHeight > chatList.height ? 8 : 0); spacing: 4
+                    Repeater {
+                        model: backend.channelModel
+                        Item1 {
+                            compact: true; dim: !model.enabled
+                            cur: root.shownChat === model.id; title: model.title
+                            sub: (model.own ? backend.s.label_own : backend.s.ad_from_general) + (model.enabled ? "" : " · " + backend.s.target_off)
+                            thumb: model.avatar; icon: "docPlain"
+                            onClicked: { backend.activateTab("ch:" + model.id); root.picked() }
+                        }
+                    }
                 }
             }
             RowLayout {

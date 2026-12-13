@@ -218,9 +218,9 @@ Item {
         AttachmentStrip { Layout.fillWidth: true; Layout.preferredHeight: 88; readOnly: root.mediaShared }
         Rectangle {
             visible: root.mediaShared && (root.ed.mediaHint || "") !== ""
-            Layout.fillWidth: true; Layout.preferredHeight: 26
+            Layout.fillWidth: true; Layout.preferredHeight: mh.implicitHeight + 10
             color: Theme.panel
-            Text { x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
+            Text { id: mh; x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap
                    text: root.ed.mediaHint || ""; color: Theme.text2
                    font.pixelSize: Theme.fsSmall; font.family: Theme.font }
         }
@@ -259,10 +259,10 @@ Item {
         }
         Rectangle {
             visible: root.textShared && (root.ed.textHint || "") !== ""
-            Layout.fillWidth: true; Layout.preferredHeight: 26
+            Layout.fillWidth: true; Layout.preferredHeight: th.implicitHeight + 10
             color: Theme.panel
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineInner }
-            Text { x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
+            Text { id: th; x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap
                    text: root.ed.textHint || ""; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
         }
         // editor with line numbers
