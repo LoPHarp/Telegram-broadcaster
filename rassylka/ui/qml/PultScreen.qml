@@ -319,6 +319,8 @@ Item {
                             anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 24; spacing: 10
                             Text { Layout.fillWidth: true; elide: Text.ElideRight; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font
                                    text: root.step === 0 ? backend.s.pt_step_hint_ad : backend.s.pt_step_hint_sched }
+                            Btn { visible: root.step === 0 && backend.mode === "detailed"; icon: "check"; implicitHeight: 32; text: backend.s.apply_all_channels
+                                  onClicked: root.act.applyAll() }
                             Btn { visible: root.step === 1; text: "←  " + backend.s.step_back; implicitHeight: 32; onClicked: root.go("ads") }
                             Btn { visible: root.step === 0; kind: "primary"; implicitHeight: 32; text: backend.s.step_next + "  →"; onClicked: root.go("schedule") }
                             Btn { visible: root.step === 1; kind: "primary"; implicitHeight: 32; icon: "check"; text: backend.s.pt_done; onClicked: root.go("home") }

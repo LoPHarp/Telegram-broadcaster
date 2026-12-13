@@ -78,6 +78,9 @@ async def scenario(app: App):
         elif p == "chat":
             qml("mainScreen.goto('home')")
             b.openChannel(ch.id)
+        elif p == "settings-appearance":
+            qml("mainScreen.goto('settings')")
+            qml("mainScreen.settingsPage.section = 8")
         elif p == "palette":
             qml("palette.open()")
         elif p == "journal-problems":
