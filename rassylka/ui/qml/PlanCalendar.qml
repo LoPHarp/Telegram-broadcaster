@@ -145,10 +145,14 @@ Rectangle {
                        .concat(root.cal.datesMode ? [] : [{ t: backend.s.plan_legend_window, c: Theme.accent, k: "window" }])
                        .concat([
                         { t: backend.s.plan_legend_advised, c: root.advisedC }, { t: backend.s.plan_legend_free, c: root.freeC },
-                        { t: backend.s.plan_legend_busy, c: root.busyC }, { t: backend.s.plan_legend_blocked, c: Theme.text3, k: "off" }])
+                        { t: backend.s.plan_legend_busy, c: root.busyC }, { t: backend.s.plan_legend_blocked, c: Theme.text3, k: "off" },
+                        { t: backend.s.plan_legend_count, c: Theme.text2, k: "count" }])
                 Row {
                     spacing: 6
-                    Rectangle { width: 14; height: 14; radius: 2; anchors.verticalCenter: parent.verticalCenter
+                    Rectangle { visible: modelData.k === "count"; width: 14; height: 14; radius: 7; anchors.verticalCenter: parent.verticalCenter
+                                color: "transparent"; border.color: Theme.text2; border.width: 1.5
+                                Text { anchors.centerIn: parent; text: "2"; color: Theme.text2; font.pixelSize: 9; font.family: Theme.font } }
+                    Rectangle { visible: modelData.k !== "count"; width: 14; height: 14; radius: 2; anchors.verticalCenter: parent.verticalCenter
                                 color: modelData.k === "picked" ? root.tint(modelData.c, 0.55) : modelData.k === "window" ? root.tint(modelData.c, 0.24)
                                      : modelData.k === "off" ? "transparent" : root.tint(modelData.c, 0.2)
                                 border.color: modelData.k === "picked" ? Theme.text : modelData.c; border.width: modelData.k === "picked" ? 2 : 1.5 }

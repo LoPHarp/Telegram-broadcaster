@@ -81,6 +81,17 @@ async def scenario(app: App):
             b.activateTab("general")
             qml("mainScreen.goto('ads')")
             b.addFiles(files)
+        elif p == "enable-off":      # включаем первый выключенный чат: он должен появиться в расписании, «Для» и календаре
+            off = [c for c in app.repo.channels() if not c.enabled]
+            if off:
+                b.setChannelEnabled(off[0].id, True)
+                b.openChannel(off[0].id)
+                print("enabled:", off[0].title)
+            qml("mainScreen.goto('schedule')")
+        elif p == "enable-all":      # включаем все выключенные чаты и смотрим страницу «Чаты»
+            for c in [c for c in app.repo.channels() if not c.enabled]:
+                b.setChannelEnabled(c.id, True)
+            qml("mainScreen.goto('chats')")
         elif p == "spread":
             b.activateTab("general")
             qml("mainScreen.goto('schedule')")

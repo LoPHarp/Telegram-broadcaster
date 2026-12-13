@@ -9,7 +9,8 @@ Rectangle {
     readonly property var sel: backend.selectedInfo
     readonly property var sc: backend.schedule
     readonly property bool detailed: backend.mode === "detailed"
-    readonly property bool showPublication: sel.has === true
+    property bool publicationSection: true   // false в шаге «Расписание» новых видов: включать чат — на странице «Чаты»
+    readonly property bool showPublication: publicationSection && sel.has === true
     property var open: ({ pub: true, sched: true })
     signal backRequested()
     property bool more: false
@@ -63,7 +64,7 @@ Rectangle {
                     Layout.fillWidth: true; spacing: 2
                     Text { text: backend.s.sched_title; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold
                            font.family: Theme.font; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                    Text { visible: root.sel.has === true; text: backend.selectedTitle; color: Theme.text2; elide: Text.ElideRight
+                    Text { visible: root.sel.has === true && root.sc.scope !== "general"; text: backend.selectedTitle; color: Theme.text2; elide: Text.ElideRight
                            font.pixelSize: Theme.fs; font.family: Theme.font; Layout.fillWidth: true }
                 }
                 Segmented {

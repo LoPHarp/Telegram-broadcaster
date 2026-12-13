@@ -4,7 +4,7 @@ import QtQuick.Effects
 import QtQuick.Layouts
 
 // Layout «Мессенджер»: a list of chats on the left (like in Telegram), the open chat with its posts as bubbles in the centre.
-// «Общий текст» and «Избранное» (tests) are pinned on top. Changing the announcement and its schedule opens the two steps
+// «Общий вариант» and «Избранное» (tests) are pinned on top. Changing the announcement and its schedule opens the two steps
 // in place of the chat. Calendar, journal, statistics, settings and account are pages opened from the bottom of the list.
 Item {
     id: root

@@ -15,15 +15,19 @@ RowLayout {
                 Layout.fillWidth: true; Layout.margins: 10; Layout.bottomMargin: 2; spacing: 8
                 Text { text: backend.s.pt_for; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font }
                 ComboX {
+                    id: forBox
                     Layout.fillWidth: true
                     textRole: "title"
-                    model: [{ key: "general", title: backend.s.tab_general }].concat(
-                            backend.tabs.filter(function (t) { return t.kind === "editor" && t.key !== "general" }))
-                    currentIndex: { for (var i = 0; i < model.length; ++i) if (model[i].key === backend.activeTab) return i; return 0 }
+                    model: backend.scheduleTargets
+                    function sync() { for (var i = 0; i < model.length; ++i) if (model[i].key === backend.activeTab) { currentIndex = i; return } currentIndex = 0 }
+                    Component.onCompleted: sync()
+                    onModelChanged: sync()
                     onActivated: (i) => backend.activateTab(model[i].key)
+                    // после выбора пользователем привязка currentIndex рвётся — следим за активной вкладкой сами
+                    Connections { target: backend; function onTabsChanged() { forBox.sync() } }
                 }
             }
-            PropertiesPanel { id: props; Layout.fillWidth: true; Layout.fillHeight: true; onBackRequested: root.backRequested() }
+            PropertiesPanel { id: props; publicationSection: false; Layout.fillWidth: true; Layout.fillHeight: true; onBackRequested: root.backRequested() }
         }
     }
     ColumnLayout {

@@ -43,7 +43,8 @@ class EditorPart(Signals):
             opts = [{"key": -1, "label": self.t(own_key)}] + [
                 {"key": j, "label": self.t(as_key, j + 1)} for j in range(len(texts))
                 if j != v and choice(cid or None, j) is None]
-            opts += [{"key": -(g + 2), "label": self.t(gen_one) if n_gen == 1 else self.t(gen_key, g + 1)}
+            # «из общего варианта» без номера — тот, что подставляется сам (с тем же номером); остальные — с номером
+            opts += [{"key": -(g + 2), "label": self.t(gen_one) if n_gen == 1 or g == min(v, n_gen - 1) else self.t(gen_key, g + 1)}
                      for g in range(n_gen)]
             return opts
 
@@ -55,7 +56,7 @@ class EditorPart(Signals):
                 return ""
             if c >= 0:
                 return self.t(as_key, c + 1)
-            return self.t(gen_one) if n_gen == 1 else self.t(gen_key, -c)
+            return self.t(gen_one) if n_gen == 1 or -c - 1 == min(v, n_gen - 1) else self.t(gen_key, -c)
 
         text_c = self.content.text_choice(cid or None, v)
         media_c = self.content.media_choice(cid or None, v)

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// 30 px IDE tab strip: «Общий текст», open channels, tool tabs (Settings, Account, Calendar).
+// 30 px IDE tab strip: «Общий вариант», open channels, tool tabs (Settings, Account, Calendar).
 Rectangle {
     id: root
     implicitHeight: 30

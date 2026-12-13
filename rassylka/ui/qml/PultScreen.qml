@@ -5,7 +5,7 @@ import QtQuick.Layouts
 
 // Layout «Пульт»: a side menu and one page at a time (docs/manual → «Вид окна»).
 // Pages: home (Обзор), ads (step 1), chats, schedule (step 2), journal, stats, settings, account, calendar.
-// The chat the ad and the schedule belong to is the backend's active tab («Общий текст» or a chat).
+// The chat the ad and the schedule belong to is the backend's active tab («Общий вариант» or a chat).
 Item {
     id: root
     property var act

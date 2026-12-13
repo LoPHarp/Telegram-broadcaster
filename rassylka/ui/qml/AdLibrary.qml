@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The announcements in use («Общий текст» and the chats with their own text) and the saved templates.
+// The announcements in use («Общий вариант» and the chats with their own text) and the saved templates.
 Card {
     id: root
     property var act
