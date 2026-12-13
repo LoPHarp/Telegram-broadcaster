@@ -49,6 +49,8 @@ Rectangle {
                 Item {
                     id: cell
                     readonly property var c: modelData
+                    readonly property var mineItems: c.items.filter(function (it) { return it.mine })
+                    readonly property int slots: Math.max(0, Math.floor((grid.ch - 40) / 14))
                     readonly property bool pickable: c.state !== "past" && c.state !== "blocked" && root.cal.canPick === true
                     width: grid.cw; height: grid.ch
                     Rectangle {
@@ -87,6 +89,8 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter; spacing: 3
                             Repeater { model: Math.min(3, cell.c.mine)
                                        Rectangle { width: 5; height: 5; radius: 3; color: Theme.text } }
+                            Repeater { model: Math.min(3, (cell.c.draft || []).length)
+                                       Rectangle { width: 5; height: 5; radius: 3; color: "transparent"; border.color: Theme.accent; border.width: 1.5 } }
                             Repeater { model: cell.c.state === "past" ? 0 : Math.min(3, cell.c.others)
                                        Rectangle { width: 5; height: 5; radius: 3
                                                    color: cell.c.state === "busy" ? Theme.errorText : Theme.text3 } }
@@ -96,10 +100,17 @@ Rectangle {
                             x: 8; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; width: parent.width - 14
                             spacing: 1
                             Repeater {
-                                model: cell.c.items.filter(function (it) { return it.mine }).slice(0, Math.max(0, Math.floor((grid.ch - 40) / 14)))
+                                model: cell.mineItems.slice(0, cell.slots)
                                 Text { width: parent.width; elide: Text.ElideRight; text: modelData.time + " " + modelData.channel
                                        color: modelData.status === "sent" ? Theme.sent : modelData.status === "error" ? Theme.errorText : Theme.text
+                                       opacity: modelData.ghost ? 0.4 : 1; font.strikeout: modelData.ghost === true
                                        font.pixelSize: 10; font.family: Theme.font }
+                            }
+                            // the proposed auto-spread: dashed «+ time chat» lines in the accent colour
+                            Repeater {
+                                model: (cell.c.draft || []).slice(0, Math.max(0, cell.slots - Math.min(cell.mineItems.length, cell.slots)))
+                                Text { width: parent.width; elide: Text.ElideRight; text: "+ " + modelData.time + " " + modelData.channel
+                                       color: Theme.accent; font.italic: true; font.pixelSize: 10; font.family: Theme.font }
                             }
                             Text { visible: cell.c.others > 0 && cell.c.state !== "past"; width: parent.width; elide: Text.ElideRight
                                    text: Theme.tr("plan_others", [cell.c.others])
@@ -119,8 +130,9 @@ Rectangle {
                         }
                     }
                     Tip {
-                        shown: cellMa.containsMouse && cell.c.items.length > 0
-                        text: cell.c.items.map(function (it) { return it.time + "  " + it.channel }).join("\n")
+                        shown: cellMa.containsMouse && (cell.c.items.length > 0 || (cell.c.draft || []).length > 0)
+                        text: cell.c.items.map(function (it) { return it.time + "  " + it.channel }).concat(
+                              (cell.c.draft || []).map(function (it) { return "+ " + it.time + "  " + it.channel })).join("\n")
                     }
                 }
             }

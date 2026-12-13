@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     property var act
+    property bool classic: true      // other layouts have no Channels / Journal panels to toggle
     implicitHeight: 30
     color: Theme.panel
     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
@@ -64,9 +65,9 @@ Rectangle {
         }
         TopMenu {
             title: backend.s.menu_view
-            MenuItemX { text: backend.s.view_channels; checkable: true; checked: backend.layout.channelsOn; onTriggered: backend.setLayout("channelsOn", !backend.layout.channelsOn) }
-            MenuItemX { text: backend.s.view_journal; checkable: true; checked: backend.layout.journalOn; onTriggered: backend.setLayout("journalOn", !backend.layout.journalOn) }
-            MenuSep { }
+            MenuItemX { visible: root.classic; height: visible ? implicitHeight : 0; text: backend.s.view_channels; checkable: true; checked: backend.layout.channelsOn; onTriggered: backend.setLayout("channelsOn", !backend.layout.channelsOn) }
+            MenuItemX { visible: root.classic; height: visible ? implicitHeight : 0; text: backend.s.view_journal; checkable: true; checked: backend.layout.journalOn; onTriggered: backend.setLayout("journalOn", !backend.layout.journalOn) }
+            MenuSep { visible: root.classic; height: visible ? implicitHeight : 0 }
             MenuItemX { text: backend.s.zoom_in; shortcutText: "Ctrl+="; onTriggered: backend.zoomStep(1) }
             MenuItemX { text: backend.s.zoom_out; shortcutText: "Ctrl+−"; onTriggered: backend.zoomStep(-1) }
             MenuItemX { text: backend.s.zoom_reset; shortcutText: "Ctrl+0"; onTriggered: backend.zoomReset() }

@@ -96,3 +96,14 @@ def test_variant_names_are_kept_and_follow_removal(bk):  # noqa: F811
     assert c.variant_names(cid) == ["Свой", ""]  # a chat shows the general variants
     c.apply_global_to_channel(cid)
     assert c.variant_names(cid) == ["", ""]
+
+
+def test_chat_runs_for_a_chat_page(bk):  # noqa: F811
+    cid = bk.repo.add_channel(-100100, "Чат", "group", 100)
+    bk.content.set_global_text("Продам кафе")
+    bk.engine.replan()
+    bk.refresh_all()
+    rows = bk.chatRuns(cid, 5)
+    assert len(rows) == 1 and rows[0]["future"] and rows[0]["time"] and rows[0]["status"] == "planned"
+    row = bk.channels.items()[0]
+    assert row["ownSched"] is False and row["schedText"]

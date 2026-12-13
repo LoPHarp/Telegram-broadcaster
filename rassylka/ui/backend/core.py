@@ -98,7 +98,7 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
         self._stats_channel = 0
         self.keep_awake = KeepAwake()
         self.channels = ListModel(["id", "title", "kind", "avatar", "initials", "color", "enabled", "own", "nextText",
-                                   "error", "errorText", "members", "deletePrevious", "sub", "subKind", "group"],
+                                   "error", "errorText", "members", "deletePrevious", "sub", "subKind", "group", "ownSched", "schedText"],
                                   parent=self)
         self.upcoming = ListModel(["id", "channel", "avatar", "initials", "color", "when", "date", "countdown", "status",
                                    "statusText", "note", "details", "cid", "iso", "time", "dayIso", "dayText"], parent=self)

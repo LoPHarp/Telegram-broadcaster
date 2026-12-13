@@ -69,6 +69,7 @@ class TabsPart(Signals):
                 return
         self._active = key
         self._apply_active()
+        self.tabActivated.emit(key)
 
     @Slot(str)
     def closeTab(self, key):
@@ -79,6 +80,7 @@ class TabsPart(Signals):
         if self._active == key:
             self._active = self._tabs[max(0, i - 1)]
             self._apply_active()
+            self.tabActivated.emit(self._active)
         else:
             self.tabsChanged.emit()
 

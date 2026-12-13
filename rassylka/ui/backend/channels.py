@@ -76,6 +76,8 @@ class ChannelsPart(Signals):
                 "errorText": self._err_text(ch.last_error), "members": ch.members or 0,
                 "deletePrevious": bool(ch.delete_previous), "sub": sub, "subKind": sub_kind,
                 "group": self.t("filter_channels" if ch.kind == "channel" else "filter_groups"),
+                "ownSched": self.engine.has_own_schedule(ch),
+                "schedText": self.t("sched_own_short" if self.engine.has_own_schedule(ch) else "sched_common_short"),
             })
         self.channels.set_items(rows)
         sel = self.repo.channel(self._selected) if self._selected else None

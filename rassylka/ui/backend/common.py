@@ -104,3 +104,4 @@ class Signals:
     templatesChanged = Signal()
     spreadChanged = Signal()
     overviewChanged = Signal()
+    tabActivated = Signal(str)  # a tab was asked for (menu, palette, a click): the layouts without tabs show its page

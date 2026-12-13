@@ -84,6 +84,7 @@ Rectangle {
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.line }
         }
         Flickable {
+            id: propsFlick
             objectName: "propsFlick"
             Layout.fillWidth: true; Layout.fillHeight: true
             contentHeight: body.implicitHeight
@@ -92,7 +93,7 @@ Rectangle {
             layer.enabled: !Theme.shaders
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { width: 6 }
-            Rectangle { width: parent.width; height: Math.max(body.implicitHeight, parent.height); color: Theme.panel }
+            Rectangle { width: parent.width; height: Math.max(body.implicitHeight, propsFlick.height); color: Theme.panel }
             ColumnLayout {
                 id: body
                 width: parent.width

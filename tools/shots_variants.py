@@ -1,0 +1,105 @@
+"""Tour of the window layouts: opens every page of one layout in --demo and saves a screenshot of each.
+
+    SHOT_VARIANT=pult|planner|messenger|classic QT_QPA_PLATFORM=offscreen python tools/shots_variants.py [outdir]
+    (SHOT_THEME=light, SHOT_FONT=large, SHOT_W/SHOT_H like in tools/screenshots.py)
+"""
+import asyncio
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+if os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"):
+    os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+else:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+TMP_DATA = None
+if "RASSYLKA_DATA_DIR" not in os.environ:
+    TMP_DATA = tempfile.mkdtemp(prefix="rassylka-shots-")
+    os.environ["RASSYLKA_DATA_DIR"] = TMP_DATA
+
+from rassylka.app import App  # noqa: E402
+
+VARIANT = os.environ.get("SHOT_VARIANT", "pult")
+OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "docs" / "screenshots" / VARIANT
+OUT.mkdir(parents=True, exist_ok=True)
+W, H = int(os.environ.get("SHOT_W", 1440)), int(os.environ.get("SHOT_H", 900))
+PREFIX = os.environ.get("SHOT_PREFIX", "")
+
+
+async def scenario(app: App):
+    win, b = app.window, app.backend
+    from PySide6.QtCore import Qt
+    from PySide6.QtQml import QQmlEngine, QQmlExpression
+    win.setFlags(win.flags() | Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+    win.setPosition(-6000, -6000)
+    win.resize(W, H)
+
+    async def shot(name, wait=0.7):
+        await asyncio.sleep(wait)
+        img = win.grabWindow()
+        img.save(str(OUT / f"{PREFIX}{name}.png"))
+        print("saved", name, img.width(), img.height())
+
+    def qml(js):
+        e = QQmlExpression(QQmlEngine.contextForObject(win), win, js)
+        v = e.evaluate()
+        if e.hasError():
+            print("JS error:", e.error().toString())
+        return v[0] if isinstance(v, tuple) else v
+
+    while b.screen != "main":
+        await asyncio.sleep(0.2)
+    await asyncio.sleep(2.8)
+    qml("noticeDlg.close()")
+    await asyncio.sleep(0.3)
+    pages = os.environ.get("SHOT_PAGES", "home,ads,chats,schedule,journal,stats,settings,account,calendar").split(",")
+    ch = [c for c in app.repo.channels() if c.title == "Работа Лимассол"][0]
+    for i, p in enumerate(pages):
+        if p == "ads-chat":
+            b.openChannel(ch.id)
+            qml("mainScreen.goto('ads')")
+        elif p == "schedule-chat":
+            b.openChannel(ch.id)
+            qml("mainScreen.goto('schedule')")
+        elif p == "spread":
+            b.activateTab("general")
+            qml("mainScreen.goto('schedule')")
+            b.startSpread()
+        elif p == "palette":
+            qml("palette.open()")
+        elif p == "journal-problems":
+            qml("mainScreen.goto('journal')")
+            qml("mainScreen.journal.tab = 2")
+        else:
+            qml(f"mainScreen.goto('{p}')")
+        await shot(f"{i:02d}_{p}")
+        if p == "palette":
+            qml("palette.close()")
+        if p == "spread":
+            b.cancelSpread()
+    app.qapp.quit()
+
+
+def main():
+    app = App(["--demo"])
+    for env, key in (("SHOT_THEME", "theme"), ("SHOT_FONT", "font_size"), ("SHOT_DENSITY", "density")):
+        if os.environ.get(env):
+            app.repo.set(key, os.environ[env])
+    app.repo.set("ui_variant", VARIANT)
+    app.backend.settingsChanged.emit()
+    with app.loop:
+        app.loop.create_task(app.backend.start())
+        task = app.loop.create_task(scenario(app))
+        task.add_done_callback(lambda t: t.exception() and print("scenario failed:", repr(t.exception())))
+        app.loop.run_forever()
+        if TMP_DATA:
+            import shutil
+            shutil.rmtree(TMP_DATA, ignore_errors=True)
+        app.shutdown()
+
+
+if __name__ == "__main__":
+    main()

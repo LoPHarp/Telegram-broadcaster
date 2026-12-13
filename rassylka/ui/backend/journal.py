@@ -177,6 +177,40 @@ class JournalPart(Signals):
         self.journalChanged.emit()
         self.overviewChanged.emit()
 
+    @Slot(int, int, result="QVariantList")
+    def chatRuns(self, cid, limit):
+        """The latest publications of one chat, oldest first: the finished ones and then the planned ones (the
+        chat's page of a layout: history and queue)."""
+        ch = self.repo.channel(cid)
+        if not ch:
+            return []
+        nvar = len(self.content.send_variants(cid))
+        done = list(self.repo.q("SELECT * FROM run WHERE channel_id=? AND status IN ('sent','error','skipped')"
+                                " ORDER BY COALESCE(sent_at, planned_at) DESC LIMIT ?", cid, max(1, limit)))[::-1]
+        active = sorted(self.repo.active_runs(cid), key=lambda r: r.planned_at)
+        seq = self.content.upcoming_variants(cid, len(active))
+        out = []
+        for r in done:
+            t = dt_parse(r.sent_at or r.planned_at)
+            st = self._done_status(r)
+            err, extra = self._done_texts(r, nvar, views=False)
+            out.append({"id": r.id, "cid": cid, "future": False, "iso": t.isoformat(timespec="minutes"),
+                        "dayIso": t.date().isoformat(), "time": t.strftime("%H:%M"), "when": self._when_long(t),
+                        "status": st, "statusText": self.t(f"st_{st}"), "errorText": err, "link": r.link or "",
+                        "views": r.views if r.views is not None else -1,
+                        "viewsText": self.plural("views", r.views) if r.views is not None else "",
+                        "variant": (r.variant if r.variant is not None else 0), "extra": " · ".join(extra),
+                        "details": " · ".join(x for x in [err] + extra if x)})
+        for i, r in enumerate(active):
+            t = dt_parse(r.planned_at)
+            v = seq[i] if seq else None
+            out.append({"id": r.id, "cid": cid, "future": True, "iso": t.isoformat(timespec="minutes"),
+                        "dayIso": t.date().isoformat(), "time": t.strftime("%H:%M"), "when": self._when_long(t),
+                        "status": r.status, "statusText": self.t(f"st_{r.status}"), "errorText": "", "link": "",
+                        "views": -1, "viewsText": "", "variant": v if v is not None else 0, "extra": "",
+                        "countdown": self._countdown(t), "details": self._countdown(t)})
+        return out
+
     @Slot(str)
     def openLink(self, url):
         if url:
