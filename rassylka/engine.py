@@ -14,6 +14,7 @@ from .content import Content
 from .db import Repo, dt_parse, dt_str, ids_parse, schedule_from_row, t_parse
 from .gateway.base import SAVED, TelegramGateway
 from .posting import check, send_post
+from .rearrange import Rearrange
 from .schedule import (Busy, Schedule, candidate_days, cycle_index, default_schedule, find_free, group_fits,
                        is_free, keep_inside, next_active, pick_time, plan_group, window_end, window_intervals, window_start)
 
@@ -30,7 +31,7 @@ VIEWS_DAYS = 14
 CLOCK_JUMP = timedelta(days=3)  # a pause longer than any FloodWait Telegram gives: the clock was wrong
 
 
-class Engine:
+class Engine(Rearrange):
     def __init__(self, repo: Repo, content: Content, gw: TelegramGateway, now=datetime.now,
                  rng: random.Random | None = None):
         self.repo = repo

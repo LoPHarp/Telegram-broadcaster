@@ -58,8 +58,8 @@ class JournalPart(Signals):
         if r.status == "sent" and r.note == "delete_failed":
             err = self.t("err_delete_failed")
         if r.status == "skipped":
-            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip"}.get(
-                r.note or "", "note_missed_skip"))
+            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip",
+                          "manual": "note_manual_skip"}.get(r.note or "", "note_missed_skip"))
         extra = []
         if r.status == "sent" and r.views is not None and views:
             extra.append(self.plural("views", r.views))
