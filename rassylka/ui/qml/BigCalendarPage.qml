@@ -71,5 +71,34 @@ Rectangle {
                 }
             }
         }
+        // легенда: что значат цвета и точки (серый фон клеток тоже расшифрован)
+        Flow {
+            Layout.fillWidth: true; spacing: 16
+            Repeater {
+                model: [
+                    { t: backend.s.legend_planned, c: Theme.info, k: "dot" },
+                    { t: backend.s.legend_sent, c: Theme.sent, k: "dot" },
+                    { t: backend.s.legend_rescheduled, c: Theme.warn, k: "dot" },
+                    { t: backend.s.legend_error, c: Theme.error, k: "dot" },
+                    { t: backend.s.legend_skipped, c: Theme.text3, k: "dot" },
+                    { t: backend.s.legend_window, c: Theme.cycleWindow, k: "box" },
+                    { t: backend.s.legend_blocked, c: Theme.text3, k: "off" },
+                    { t: backend.s.legend_today_cell, c: Theme.accent, k: "today" },
+                    { t: backend.s.legend_outmonth, c: Theme.outMonth, k: "box" }]
+                Row {
+                    spacing: 6
+                    Item {
+                        width: 14; height: 14; anchors.verticalCenter: parent.verticalCenter
+                        Rectangle { visible: modelData.k === "dot"; anchors.centerIn: parent; width: 8; height: 8; radius: 2; color: modelData.c }
+                        Rectangle { visible: modelData.k === "box"; anchors.fill: parent; radius: 2; color: modelData.c; border.color: Theme.border }
+                        Rectangle { visible: modelData.k === "today"; anchors.fill: parent; radius: Theme.radiusSmall; color: modelData.c }
+                        Text { visible: modelData.k === "off"; anchors.centerIn: parent; text: "1"; color: modelData.c; font.strikeout: true
+                               font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+                    }
+                    Text { text: modelData.t; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
+                           anchors.verticalCenter: parent.verticalCenter }
+                }
+            }
+        }
     }
 }
