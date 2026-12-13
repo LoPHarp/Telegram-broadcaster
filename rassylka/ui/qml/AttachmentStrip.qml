@@ -43,8 +43,8 @@ Rectangle {
     ListView {
         id: strip
         anchors.left: parent.left; anchors.leftMargin: 12
-        anchors.right: sum.visible ? sum.left : parent.right; anchors.rightMargin: 12
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.right: addBox.visible ? addBox.left : (sum.visible ? sum.left : parent.right); anchors.rightMargin: 10
+        anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -3
         height: 68
         orientation: ListView.Horizontal
         spacing: 8
@@ -52,6 +52,16 @@ Rectangle {
         model: root.atts
         interactive: contentWidth > width
         boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.horizontal: ScrollBar { id: hbar; policy: strip.contentWidth > strip.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                                          height: 6; padding: 0 }
+        // колесо мыши прокручивает полосу в сторону (иначе дальше последней плитки не добраться)
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (e) => {
+                var d = Math.abs(e.angleDelta.x) > Math.abs(e.angleDelta.y) ? e.angleDelta.x : e.angleDelta.y
+                strip.contentX = Math.max(0, Math.min(strip.contentWidth - strip.width, strip.contentX - d))
+            }
+        }
         delegate: Item {
             id: tile
             width: 96; height: 68
@@ -113,21 +123,25 @@ Rectangle {
             Rectangle { visible: root.dragFrom >= 0 && root.dragTo === tile.idx && root.dragFrom !== tile.idx
                         width: 2; height: parent.height; x: root.dragTo < root.dragFrom ? -5 : parent.width + 3; color: Theme.accent }
         }
-        footer: Item {
-            width: root.readOnly ? 0 : 104; height: 68
-            visible: !root.readOnly
-            DashedBox {
-                x: root.atts.length ? 8 : 0; width: 96; height: 68; r: Theme.radiusSmall
-                color: addMa.containsMouse ? Theme.text2 : Theme.dashed
-                Column {
-                    anchors.centerIn: parent; spacing: 4
-                    Icon { name: "plus"; size: 14; stroke: 2; anchors.horizontalCenter: parent.horizontalCenter
-                           color: addMa.containsMouse ? Theme.text : Theme.text2 }
-                    Text { text: backend.s.add_short; color: addMa.containsMouse ? Theme.text : Theme.text2
-                           font.pixelSize: Theme.fsSmall; font.family: Theme.font; anchors.horizontalCenter: parent.horizontalCenter }
-                }
-                MouseArea { id: addMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: fd.open() }
+    }
+    // «Добавить» стоит на месте и не прокручивается: до неё всегда можно дотянуться
+    Item {
+        id: addBox
+        visible: !root.readOnly
+        width: visible ? 96 : 0; height: 68
+        anchors.right: sum.visible ? sum.left : parent.right; anchors.rightMargin: sum.visible ? 14 : 12
+        anchors.verticalCenter: parent.verticalCenter; anchors.verticalCenterOffset: -3
+        DashedBox {
+            anchors.fill: parent; r: Theme.radiusSmall
+            color: addMa.containsMouse ? Theme.text2 : Theme.dashed
+            Column {
+                anchors.centerIn: parent; spacing: 4
+                Icon { name: "plus"; size: 14; stroke: 2; anchors.horizontalCenter: parent.horizontalCenter
+                       color: addMa.containsMouse ? Theme.text : Theme.text2 }
+                Text { text: backend.s.add_short; color: addMa.containsMouse ? Theme.text : Theme.text2
+                       font.pixelSize: Theme.fsSmall; font.family: Theme.font; anchors.horizontalCenter: parent.horizontalCenter }
             }
+            MouseArea { id: addMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: fd.open() }
         }
     }
     Text {

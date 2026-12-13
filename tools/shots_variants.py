@@ -64,6 +64,23 @@ async def scenario(app: App):
         elif p == "schedule-chat":
             b.openChannel(ch.id)
             qml("mainScreen.goto('schedule')")
+        elif p == "ads-many":        # много вложений: полоса должна прокручиваться, подпись и «Добавить» на месте
+            import tempfile
+            from PySide6.QtGui import QImage, QColor
+            tmp = Path(tempfile.mkdtemp(prefix="shots_att_"))
+            files = []
+            for n in range(6):
+                im = QImage(320, 220, QImage.Format.Format_RGB32)
+                im.fill(QColor.fromHsv(n * 50, 140, 200))
+                f = tmp / f"photo{n}.png"
+                im.save(str(f))
+                files.append(str(f))
+            pdf = tmp / "Прайс-лист.pdf"
+            pdf.write_bytes(b"%PDF-1.4 demo")
+            files.append(str(pdf))
+            b.activateTab("general")
+            qml("mainScreen.goto('ads')")
+            b.addFiles(files)
         elif p == "spread":
             b.activateTab("general")
             qml("mainScreen.goto('schedule')")
