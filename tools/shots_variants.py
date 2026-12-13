@@ -68,6 +68,13 @@ async def scenario(app: App):
             b.activateTab("general")
             qml("mainScreen.goto('schedule')")
             b.startSpread()
+        elif p == "run":
+            qml("mainScreen.goto('home')")
+            qml(f"(function () {{ var r = backend.chatRuns({ch.id}, 10).filter(function (x) {{ return x.future }})[0]; "
+                "mainScreen.runSnap = r; mainScreen.runId = r.id; mainScreen.weekStart = mainScreen.mondayOf(new Date(r.iso)) })()")
+        elif p == "chat":
+            qml("mainScreen.goto('home')")
+            b.openChannel(ch.id)
         elif p == "palette":
             qml("palette.open()")
         elif p == "journal-problems":

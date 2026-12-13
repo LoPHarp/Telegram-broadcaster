@@ -15,16 +15,16 @@ Item {
     readonly property bool editorPage: page === "ads" || page === "schedule"
     readonly property string centerKind: editorPage ? "editor" : (toolPages.indexOf(page) >= 0 ? page : "other")
     readonly property int step: page === "schedule" ? 1 : 0
-    property alias editor: editorArea
+    readonly property var editor: adsStep.editor
     property alias journal: journalPage
     property alias settingsPage: settingsPage
     readonly property int chatId: backend.activeTab.indexOf("ch:") === 0 ? parseInt(backend.activeTab.substring(3)) : 0
 
     function reroll() {
-        if (page === "schedule" && props.diceReady) props.rollDice()
+        if (page === "schedule" && schedStep.props.diceReady) schedStep.props.rollDice()
         else backend.reroll()
     }
-    function format(k) { if (page === "ads") editorArea.format(k) }
+    function format(k) { if (page === "ads") adsStep.editor.format(k) }
     function showAnnouncement() { go("ads") }
     function goto(p) { go(p) }
     function go(p) {
@@ -257,64 +257,17 @@ Item {
                             onSendNow: (id, ch) => root.act.sendNow(id, ch)
                         }
 
-                        // step 1
-                        RowLayout {
-                            anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 6; spacing: 14
+                        AdsStep {
+                            id: adsStep
+                            anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 6
                             visible: root.page === "ads"
-                            AdLibrary { Layout.fillHeight: true; Layout.preferredWidth: 224; act: root.act }
-                            Card {
-                                Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                                EditorArea {
-                                    id: editorArea
-                                    anchors.fill: parent; anchors.margins: 1
-                                    onRevertRequested: root.act.revertGeneral()
-                                    onRemoveVariantRequested: (i) => root.act.removeVariant(i)
-                                    onTemplatesRequested: root.act.templates(false)
-                                }
-                            }
-                            Card {
-                                Layout.fillHeight: true; Layout.preferredWidth: Math.max(270, Math.min(340, pages.width * 0.24)); clip: true
-                                PreviewPane { anchors.fill: parent; anchors.margins: 1 }
-                            }
+                            act: root.act
                         }
-
-                        // step 2
-                        RowLayout {
-                            anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 6; spacing: 14
+                        ScheduleStep {
+                            id: schedStep
+                            anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 6
                             visible: root.page === "schedule"
-                            Card {
-                                Layout.fillHeight: true; Layout.preferredWidth: Math.max(380, Math.min(470, pages.width * 0.34)); clip: true
-                                ColumnLayout {
-                                    anchors.fill: parent; anchors.margins: 1; spacing: 0
-                                    // whose schedule: a chat or the common one
-                                    RowLayout {
-                                        Layout.fillWidth: true; Layout.margins: 10; Layout.bottomMargin: 2; spacing: 8
-                                        Text { text: backend.s.pt_for; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font }
-                                        ComboX {
-                                            id: scope
-                                            Layout.fillWidth: true
-                                            textRole: "title"
-                                            model: [{ key: "general", title: backend.s.tab_general }].concat(
-                                                    backend.tabs.filter(function (t) { return t.kind === "editor" && t.key !== "general" }))
-                                            currentIndex: { for (var i = 0; i < model.length; ++i) if (model[i].key === backend.activeTab) return i; return 0 }
-                                            onActivated: (i) => backend.activateTab(model[i].key)
-                                        }
-                                    }
-                                    PropertiesPanel { id: props; Layout.fillWidth: true; Layout.fillHeight: true; onBackRequested: root.go("ads") }
-                                }
-                            }
-                            ColumnLayout {
-                                Layout.fillWidth: true; Layout.fillHeight: true; spacing: 10
-                                SpreadBar { Layout.fillWidth: true }
-                                RowLayout {
-                                    Layout.fillWidth: true; spacing: 8
-                                    Btn { icon: "dice"; text: backend.s.spread_btn; implicitHeight: 28; tip: backend.s.spread_btn_tip
-                                          visible: !backend.spread.active; onClicked: backend.startSpread() }
-                                    Item { Layout.fillWidth: true }
-                                }
-                                Card { Layout.fillWidth: true; Layout.fillHeight: true; clip: true
-                                       PlanCalendar { anchors.fill: parent; anchors.margins: 1; color: "transparent" } }
-                            }
+                            onBackRequested: root.go("ads")
                         }
 
                         ChatsPage {

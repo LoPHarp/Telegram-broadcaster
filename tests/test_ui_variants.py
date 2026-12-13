@@ -107,3 +107,17 @@ def test_chat_runs_for_a_chat_page(bk):  # noqa: F811
     assert len(rows) == 1 and rows[0]["future"] and rows[0]["time"] and rows[0]["status"] == "planned"
     row = bk.channels.items()[0]
     assert row["ownSched"] is False and row["schedText"]
+
+
+def test_period_runs_for_the_week_grid(bk):  # noqa: F811
+    from datetime import date, timedelta
+    cid = bk.repo.add_channel(-100101, "Чат", "group", 100)
+    bk.content.set_global_text("Продам кафе")
+    bk.engine.replan()
+    bk.refresh_all()
+    planned = bk.chatRuns(cid, 5)[0]
+    day = date.fromisoformat(planned["dayIso"])
+    rows = bk.periodRuns((day - timedelta(days=1)).isoformat(), 3)
+    assert [r["id"] for r in rows] == [planned["id"]] and rows[0]["cid"] == cid
+    assert bk.periodRuns((day + timedelta(days=1)).isoformat(), 3) == []
+    assert bk.periodRuns("не дата", 7) == []
