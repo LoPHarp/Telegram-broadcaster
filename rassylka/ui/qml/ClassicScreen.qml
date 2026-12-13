@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
 
-// IDE-like main window (docs/REDESIGN_UI.md §2): menu, toolbar, activity bar, Channels | centre | Properties, status bar.
+// «Классический» layout: IDE-like main window (docs/REDESIGN_UI.md §2): menu, toolbar, activity bar, Channels | centre | Properties, status bar.
 Item {
     id: root
     property var act
@@ -58,6 +58,9 @@ Item {
         MouseArea { id: spm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.step = sp.n }
     }
     function format(k) { if (root.centerKind === "editor") editorArea.format(k) }
+    function showAnnouncement() { root.step = 0 }
+    function goto(page) { if (page === "schedule") root.step = 1; else if (page === "ads") root.step = 0
+                          else if (["calendar", "stats", "settings", "account"].indexOf(page) >= 0) backend.activateTab(page) }
 
     ColumnLayout {
         anchors.fill: parent

@@ -268,6 +268,17 @@ Rectangle {
                 spacing: 12
                 Title { text: backend.s.sett_appearance }
                 Row2 {
+                    Label2 { text: backend.s.ui_variant; Layout.preferredWidth: 160 }
+                    Segmented {
+                        current: root.st.uiVariant; segHeight: 24
+                        options: [{ key: "pult", label: backend.s.ui_pult }, { key: "planner", label: backend.s.ui_planner },
+                                  { key: "messenger", label: backend.s.ui_messenger }, { key: "classic", label: backend.s.ui_classic }]
+                        onPicked: (k) => backend.setSetting("uiVariant", k)
+                    }
+                    InfoTip { text: backend.s.ui_variant_i }
+                    Item { Layout.fillWidth: true }
+                }
+                Row2 {
                     Label2 { text: backend.s.theme; Layout.preferredWidth: 160 }
                     Segmented {
                         current: root.st.theme; segHeight: 24

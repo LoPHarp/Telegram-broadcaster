@@ -24,6 +24,10 @@ ApplicationWindow {
     Binding { target: Theme; property: "compact"; value: backend.settings.density === "compact" }
     Binding { target: Theme; property: "strings"; value: backend.s }
     Binding { target: Theme; property: "zoom"; value: backend.zoom }
+    // the main window of the chosen layout (Settings → Appearance → Window layout): Pult, Planner, Messenger, Classic;
+    // every layout offers the same small interface: act, editor, journal, settingsPage, step, centerKind,
+    // reroll(), format(), showAnnouncement(), goto(page)
+    readonly property var mainScreen: shellLoader.item
     property bool splashDone: false
     property bool shattering: false
     property bool trayHintShown: false
@@ -31,7 +35,7 @@ ApplicationWindow {
     // every command of menus, toolbar, palette and shortcuts goes through here
     QtObject {
         id: act
-        readonly property bool canRevert: mainScreen.editor.canRevert
+        readonly property bool canRevert: !!win.mainScreen && win.mainScreen.editor.canRevert
         function addChannels() { addDlg.open() }
         function checkChats() { checkDlg.start() }
         function sendNow(runId, channel) {
@@ -49,7 +53,7 @@ ApplicationWindow {
         function removeChannel(cid, title) {
             confirm.ask(Theme.tr("ch_remove_confirm", [title]), backend.s.ch_remove, function () { backend.removeChannel(cid) }, { danger: true })
         }
-        function reroll() { mainScreen.reroll() }
+        function reroll() { win.mainScreen.reroll() }
         function removeVariant(i) {
             confirm.ask(Theme.tr("variant_remove_confirm", [i + 1]), backend.s.variant_remove,
                         function () { backend.removeVariant(i) }, { danger: true })
@@ -60,8 +64,8 @@ ApplicationWindow {
         function exportJournal() { csvDlg.open() }
         function templates(save) {
             // the dialog works on the variant open in the editor: show the editor first
-            if (mainScreen.centerKind !== "editor") backend.activateTab("general")
-            mainScreen.step = 0
+            if (win.mainScreen.centerKind !== "editor") backend.activateTab("general")
+            win.mainScreen.showAnnouncement()
             Qt.callLater(function () { tplDlg.show(save) })
         }
         function showNotices() {
@@ -69,7 +73,7 @@ ApplicationWindow {
             if (backend.accountAlert.show && !alertDlg.opened) alertDlg.open()
             else if (backend.notices.length > 0 && !noticeDlg.opened && !alertDlg.opened) noticeDlg.open()
         }
-        function format(k) { mainScreen.format(k) }
+        function format(k) { win.mainScreen.format(k) }
         function logout() {
             confirm.ask(backend.s.logout_confirm, backend.s.logout, function () { backend.logout() }, { danger: true })
         }
@@ -92,7 +96,7 @@ ApplicationWindow {
                 mainHost.skipAnim = true
                 win.shown = "login"
                 mainHost.forceVisible = true
-                Qt.callLater(function () { shatter.run(login.card, mainScreen) })
+                Qt.callLater(function () { shatter.run(login.card, win.mainScreen) })
             } else win.shown = backend.screen
         }
         function onToast(text, kind) { toast.show(text, kind) }
@@ -120,7 +124,15 @@ ApplicationWindow {
             id: mainHost
             anchors.fill: parent
             active: win.shown === "main"
-            MainScreen { id: mainScreen; anchors.fill: parent; act: act }
+            Loader {
+                id: shellLoader
+                anchors.fill: parent
+                readonly property string variant: backend.settings.uiVariant || "pult"
+                readonly property string file: ({ pult: "PultScreen", planner: "PlannerScreen", messenger: "MessengerScreen",
+                                                  classic: "ClassicScreen" })[variant] || "PultScreen"
+                onFileChanged: setSource(file + ".qml", { act: act })
+                Component.onCompleted: setSource(file + ".qml", { act: act })
+            }
         }
         ScreenHost {
             id: loginHost
