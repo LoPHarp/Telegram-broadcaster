@@ -11,7 +11,7 @@
 
 #define AppName "Rassylka"
 #define AppNameRu "Рассылка"
-#define AppVersion "1.2.0"          ; держать равной rassylka/__init__.py (это проверяет тест)
+#define AppVersion "1.2.1"          ; держать равной rassylka/__init__.py (это проверяет тест)
 #define AppExe "Rassylka.exe"
 
 [Setup]
