@@ -85,6 +85,9 @@ class ChannelsPart(Signals):
             "has": sel is not None, "id": sel.id if sel else 0, "title": sel.title if sel else "",
             "enabled": bool(sel.enabled) if sel else False, "deletePrevious": bool(sel.delete_previous) if sel else False,
             "own": bool(sel and self.content.has_own(sel.id)),
+            "avatar": file_url(sel.avatar_path) if sel else "", "initials": initials(sel.title) if sel else "?",
+            "color": color_for(sel.tg_peer_id) if sel else "#4A5568",
+            "sub": next((r["sub"] for r in rows if sel and r["id"] == sel.id), ""),
         }
         self._stats = {"active": len([c for c in all_chs if c.enabled]), "total": len(all_chs),
                        "errors": len([c for c in all_chs if c.last_status == "error"]),

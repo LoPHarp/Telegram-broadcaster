@@ -90,7 +90,7 @@ Item {
         }
         MouseArea { id: m; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                     onClicked: root.go(ni.d.key)
-                    onPressed: (e) => { if (e.button === Qt.MiddleButton && ni.d.key !== "home") root.go("home") } }
+                  }
         Tip { shown: root.compact && m.containsMouse; text: ni.d.label }
     }
 

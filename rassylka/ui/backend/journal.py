@@ -9,6 +9,7 @@ from PySide6.QtGui import QDesktopServices
 
 from ... import stats as stats_mod
 from ...db import dt_parse
+from ...textfmt import to_plain
 from .common import Signals, color_for, file_url, initials
 
 
@@ -216,10 +217,20 @@ class JournalPart(Signals):
                                 " ORDER BY COALESCE(sent_at, planned_at) DESC LIMIT ?", cid, max(1, limit)))[::-1]
         active = sorted(self.repo.active_runs(cid), key=lambda r: r.planned_at)
         seq = self.content.upcoming_variants(cid, len(active))
+        texts = self.content.send_variants(cid)
         out = [self._done_item(r, cid, nvar) for r in done]
         for i, r in enumerate(active):
             out.append(self._future_item(r, cid, seq[i] if seq else None))
+        for o in out:      # the text of the variant (as it is now): the bubble of the post
+            v = o["variant"]
+            o["text"] = to_plain(texts[v]).strip()[:600] if 0 <= v < len(texts) else ""
         return out
+
+    @Slot(int, result="QVariantList")
+    def variantTexts(self, cid):
+        """The texts of the variants a chat (0 = the general text) posts, as plain text: the bubbles of the Messenger layout."""
+        texts = self.content.send_variants(cid) if cid else self.content.variants(None)[0]
+        return [{"index": i, "text": to_plain(t).strip()[:600]} for i, t in enumerate(texts)]
 
     @Slot(str, int, result="QVariantList")
     def periodRuns(self, start_iso, days):

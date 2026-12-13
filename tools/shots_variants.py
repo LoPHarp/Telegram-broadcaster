@@ -68,9 +68,12 @@ async def scenario(app: App):
             b.activateTab("general")
             qml("mainScreen.goto('schedule')")
             b.startSpread()
+        elif p.startswith("variant:"):        # switch the layout while the app runs (Settings → Appearance)
+            b.setSetting("uiVariant", p.split(":", 1)[1])
+            await asyncio.sleep(1.0)
         elif p == "run":
             qml("mainScreen.goto('home')")
-            qml(f"(function () {{ var r = backend.chatRuns({ch.id}, 10).filter(function (x) {{ return x.future }})[0]; "
+            qml(f"(function () {{ if (!('runSnap' in mainScreen)) return; var r = backend.chatRuns({ch.id}, 10).filter(function (x) {{ return x.future }})[0]; "
                 "mainScreen.runSnap = r; mainScreen.runId = r.id; mainScreen.weekStart = mainScreen.mondayOf(new Date(r.iso)) })()")
         elif p == "chat":
             qml("mainScreen.goto('home')")
