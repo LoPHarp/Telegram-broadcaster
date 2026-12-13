@@ -92,6 +92,22 @@ async def scenario(app: App):
             for c in [c for c in app.repo.channels() if not c.enabled]:
                 b.setChannelEnabled(c.id, True)
             qml("mainScreen.goto('chats')")
+        elif p in ("drag-template", "drag-template-mid"):   # перетаскиваем первый шаблон мышью на блок варианта (Пульт, 1440×900)
+            from PySide6.QtTest import QTest
+            from PySide6.QtCore import QPoint
+            b.activateTab("general")
+            qml("mainScreen.goto('ads')")
+            await asyncio.sleep(0.6)
+            start, end = QPoint(380, 630), QPoint(800, 520)
+            QTest.mousePress(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, start)
+            for k in range(1, 13):
+                QTest.mouseMove(win, start + (end - start) * k / 12)
+                await asyncio.sleep(0.03)
+            await asyncio.sleep(0.3)
+            if p == "drag-template-mid":
+                await shot(f"{i:02d}_{p}", 0.1)
+            QTest.mouseRelease(win, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, end)
+            await asyncio.sleep(0.5)
         elif p == "spread":
             b.activateTab("general")
             qml("mainScreen.goto('schedule')")
@@ -116,7 +132,8 @@ async def scenario(app: App):
             qml("mainScreen.journal.tab = 2")
         else:
             qml(f"mainScreen.goto('{p}')")
-        await shot(f"{i:02d}_{p}")
+        if p != "drag-template-mid":
+            await shot(f"{i:02d}_{p}")
         if p == "palette":
             qml("palette.close()")
         if p == "spread":

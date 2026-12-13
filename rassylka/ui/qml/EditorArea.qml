@@ -362,6 +362,29 @@ Item {
         Tip { text: fb.tip; shown: fm.containsMouse }
     }
 
+    // шаблон, брошенный на блок варианта (текст, картинки, вкладки), встаёт в открытый вариант
+    DropArea {
+        id: tplDrop
+        anchors.fill: parent; z: 20
+        keys: ["tpl"]
+        property string tplName: containsDrag && drag.source ? (drag.source.tplName || "") : ""
+        onDropped: (d) => {
+            var id = d.source ? d.source.tplId : undefined
+            if (id !== undefined && id >= 0) { backend.applyTemplate(id, false); d.acceptProposedAction() }
+        }
+        Rectangle {
+            anchors.fill: parent; visible: tplDrop.containsDrag
+            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.18)
+            border.color: Theme.accent; border.width: 2; radius: Theme.radius
+            Rectangle {
+                anchors.centerIn: parent; width: Math.min(parent.width - 40, dropT.implicitWidth + 40); height: 44
+                radius: Theme.radius; color: Theme.panelHeader; border.color: Theme.accent
+                Text { id: dropT; anchors.centerIn: parent; width: parent.width - 20; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight
+                       text: backend.s.tpl_drop_here
+                       color: Theme.text; font.pixelSize: Theme.fs; font.weight: Font.DemiBold; font.family: Theme.font }
+            }
+        }
+    }
     Popup {
         id: linkPop
         x: 8; y: 42; width: 300; padding: 8
