@@ -1,8 +1,8 @@
 """Moving planned publications by hand and «Раскидать автоматически» (draft → «Применить» → «Вернуть»)."""
-from datetime import datetime, time, timedelta
+from datetime import time, timedelta
 
 from rassylka.db import dt_parse
-from tests.test_engine import MON, planned, setup
+from tests.test_engine import setup
 
 
 def runs_by_chat(repo):
