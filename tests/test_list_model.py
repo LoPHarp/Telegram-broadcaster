@@ -22,10 +22,12 @@ def test_updates_in_place_without_reset():
     assert [x["id"] for x in m.items()] == [1, 3, 4]
 
 
-def test_reorder_resets():
+def test_reorder_moves_rows():
     m = ListModel(["id"])
-    m.set_items([{"id": 1}, {"id": 2}])
-    ev = _record(m)
-    m.set_items([{"id": 2}, {"id": 1}])
-    assert ev == [("reset",)]
-    assert m.count == 2
+    m.set_items([{"id": 1}, {"id": 2}, {"id": 3}])
+    moved, resets = [], []
+    m.rowsMoved.connect(lambda *a: moved.append(a[1]))
+    m.modelReset.connect(lambda: resets.append(1))
+    m.set_items([{"id": 3}, {"id": 1}, {"id": 4}])
+    assert [x["id"] for x in m.items()] == [3, 1, 4]
+    assert moved == [2] and not resets

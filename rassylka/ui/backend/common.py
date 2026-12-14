@@ -104,4 +104,7 @@ class Signals:
     templatesChanged = Signal()
     spreadChanged = Signal()
     overviewChanged = Signal()
+    holdChanged = Signal()
+    openPage = Signal(str)     # show a page of the layout (from the calendar legend)
+    openSettings = Signal(int)  # show a section of «Настройки»
     tabActivated = Signal(str)  # a tab was asked for (menu, palette, a click): the layouts without tabs show its page

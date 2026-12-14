@@ -11,8 +11,16 @@ Item {
     signal spreadRequested()
     signal calendarRequested()
     signal exportRequested()
-    onTabChanged: if (tab > 0) backend.markErrorsSeen()
+    onTabChanged: { backend.holdOrder(false); if (tab > 0) backend.markErrorsSeen() }
     readonly property var cols: [0.27, 0.2, 0.16, 0.37]
+
+    // rows keep their places while the pointer is over the list (or a time is being typed)
+    property bool typing: false
+    function hold() { backend.holdOrder(true); release.restart() }
+    Timer { id: release; interval: 600
+            onTriggered: if (!root.typing && !(root.visible && upHover.hovered)) backend.holdOrder(false) }
+    onTypingChanged: if (!typing) release.restart()
+    onVisibleChanged: if (!visible) { typing = false; backend.holdOrder(false) }
 
     component TabBtn: Item {
         id: tb
@@ -42,11 +50,20 @@ Item {
         signal sendNow()
         width: w; height: Math.round(50 * Theme.grow)
         readonly property bool canAct: d.status === "planned" || d.status === "rescheduled"
+        // the row just changed by the user lights up, so the eye can follow it
+        readonly property string stamp: (d.dayIso || "") + " " + (d.time || "")
+        property int stampId: -1
+        onStampChanged: { if (stampId === d.id) glow.restart(); stampId = d.id }
         readonly property color stColor: d.status === "planned" ? Theme.info : d.status === "rescheduled" ? Theme.warn
                                          : d.status === "error" ? Theme.error : d.status === "sent" ? Theme.ok : Theme.sent
         Rectangle { id: card; width: rw.width; height: rw.height
             color: dropA.containsDrag ? Theme.accentSoft : (hov.hovered ? Theme.rowHover : Theme.panel)
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.lineInner }
+            Rectangle { id: lit; anchors.fill: parent; color: Theme.info; opacity: 0
+                        SequentialAnimation { id: glow
+                            NumberAnimation { target: lit; property: "opacity"; to: 0.28; duration: Theme.d(150) }
+                            PauseAnimation { duration: Theme.d(300) }
+                            NumberAnimation { target: lit; property: "opacity"; to: 0; duration: Theme.d(700) } } }
             property int runId: rw.d.id
             Drag.active: dh.active; Drag.source: card; Drag.hotSpot.x: width / 2; Drag.hotSpot.y: height / 2
             states: State { when: dh.active; PropertyChanges { target: card; z: 20; opacity: 0.85 } }
@@ -62,20 +79,21 @@ Item {
                         Icon { name: "menu"; size: 12; color: Theme.text3; anchors.verticalCenter: parent.verticalCenter; opacity: hov.hovered ? 1 : 0.4
                                rotation: 90 }
                         IconBtn { icon: "left"; size: 22; iconSize: 11; framed: true; tip: backend.s.jr_day_prev; anchors.verticalCenter: parent.verticalCenter
-                                  onClicked: backend.stepRunDay(rw.d.id, -1) }
+                                  onClicked: { root.hold(); backend.stepRunDay(rw.d.id, -1) } }
                         Text { text: rw.d.dayText || ""; color: Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font; width: 70; horizontalAlignment: Text.AlignHCenter
                                anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
                         IconBtn { icon: "right"; size: 22; iconSize: 11; framed: true; tip: backend.s.jr_day_next; anchors.verticalCenter: parent.verticalCenter
-                                  onClicked: backend.stepRunDay(rw.d.id, 1) }
+                                  onClicked: { root.hold(); backend.stepRunDay(rw.d.id, 1) } }
                         Item { width: 4; height: 1 }
                         IconBtn { icon: "minus"; size: 22; iconSize: 10; framed: true; tip: backend.s.jr_min5; anchors.verticalCenter: parent.verticalCenter
-                                  onClicked: backend.shiftRun(rw.d.id, -5) }
+                                  onClicked: { root.hold(); backend.shiftRun(rw.d.id, -5) } }
                         Field { id: tf; width: 56; implicitHeight: 24; center: true; monoFont: true; text: rw.d.time || ""; maximumLength: 5
                                 anchors.verticalCenter: parent.verticalCenter; ToolTip.visible: hovered; ToolTip.text: backend.s.jr_time_tip
-                                onAccepted: { backend.setRunTime(rw.d.id, text); focus = false }
-                                onActiveFocusChanged: if (!activeFocus) text = Qt.binding(function () { return rw.d.time || "" }) }
+                                onAccepted: { root.hold(); backend.setRunTime(rw.d.id, text); focus = false }
+                                onActiveFocusChanged: { root.typing = activeFocus
+                                    if (activeFocus) root.hold(); else text = Qt.binding(function () { return rw.d.time || "" }) } }
                         IconBtn { icon: "plus"; size: 22; iconSize: 10; framed: true; tip: backend.s.jr_plus5; anchors.verticalCenter: parent.verticalCenter
-                                  onClicked: backend.shiftRun(rw.d.id, 5) }
+                                  onClicked: { root.hold(); backend.shiftRun(rw.d.id, 5) } }
                     }
                     Column { visible: !(rw.editable && rw.canAct); anchors.verticalCenter: parent.verticalCenter
                         Text { text: rw.d.when || ""; color: Theme.text; font.pixelSize: Theme.fs; font.family: Theme.mono }
@@ -94,7 +112,7 @@ Item {
                 Item { width: rw.w * root.cols[3] - 12; height: rw.height
                     Row { anchors.fill: parent; spacing: 6
                         Text { width: parent.width - actions.width - 6; height: rw.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                               text: rw.d.details || ""; color: rw.d.status === "error" ? Theme.errorText : Theme.text2
+                               text: (rw.d.details || "") + (rw.editable && rw.d.rule ? " · " + rw.d.rule : ""); color: rw.d.status === "error" ? Theme.errorText : Theme.text2
                                font.pixelSize: Theme.fsSmall; font.family: Theme.font
                                MouseArea { id: dm; anchors.fill: parent; hoverEnabled: true }
                                ToolTip.visible: dm.containsMouse && text.length > 50; ToolTip.text: text; ToolTip.delay: 400 }
@@ -130,7 +148,7 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true; spacing: 6
-            Text { visible: root.tab === 0; text: backend.s.jr_hint; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
+            Text { visible: root.tab === 0; text: backend.holdingOrder ? backend.s.jr_wait_sort : backend.s.jr_hint; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
                    Layout.fillWidth: true; wrapMode: Text.WordWrap }
             Item { visible: root.tab !== 0; Layout.fillWidth: true }
             Btn { visible: root.tab === 0; icon: "dice"; text: backend.s.spread_btn; tip: backend.s.spread_btn_tip; implicitHeight: 28
@@ -153,7 +171,10 @@ Item {
                 ListView {
                     id: upList; clip: true; model: backend.upcomingModel; boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar { width: 6 }
-                    displaced: Transition { NumberAnimation { property: "y"; duration: Theme.d(200); easing.type: Easing.OutCubic } }
+                    move: Transition { NumberAnimation { property: "y"; duration: Theme.d(450); easing.type: Easing.InOutCubic } }
+                    displaced: Transition { NumberAnimation { property: "y"; duration: Theme.d(450); easing.type: Easing.InOutCubic } }
+                    add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.d(300) } }
+                    HoverHandler { id: upHover; onHoveredChanged: if (!hovered) release.restart() }
                     delegate: Row1 { w: upList.width; d: model; editable: true; onSendNow: root.sendNowRequested(model.id, model.channel) }
                     footer: Column { width: upList.width
                         Text { visible: upList.count === 0; text: backend.s.journal_empty_up; color: Theme.text2; height: 40; leftPadding: 12

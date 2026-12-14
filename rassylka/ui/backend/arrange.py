@@ -51,14 +51,33 @@ class ArrangePart(Signals):
             return False
         return self._arrange_done(self.engine.set_run_time(run_id, t))
 
+    @Slot(int, result=bool)
+    def rerollRun(self, run_id):
+        """The dice of one publication: another random time on the same day, the others stay."""
+        code = self.engine.reroll_run(run_id)
+        if code in ("fixed", "full"):
+            self.toast.emit(self.t("arr_dice_fixed" if code == "fixed" else "arr_dice_full"), "info")
+            return False
+        r = self.repo.run(run_id)
+        ok = "" if code else self.t("arr_moved", self._run_name(run_id), self._when_long(dt_parse(r.planned_at)))
+        return self._arrange_done(code, ok)
+
     @Slot(int, int, result=bool)
     def stepRunDay(self, run_id, direction):
+        before = self.repo.run(run_id)
         code = self.engine.step_run_day(run_id, direction)
         if code == "none" and direction < 0:
             self.toast.emit(self.t("arr_none_day_back"), "error")
             self.refresh_all()
             return False
-        return self._arrange_done(code)
+        note = ""
+        if not code and before:
+            now = dt_parse(self.repo.run(run_id).planned_at)
+            if abs((now.date() - dt_parse(before.planned_at).date()).days) > 1:
+                # a jump over several days needs a reason, or it looks like a fault
+                ch = self.repo.channel(before.channel_id)
+                note = self.t("arr_jump", self._when_long(now).split(" · ")[0], self._days_rule(ch))
+        return self._arrange_done(code, note)
 
     @Slot(int, int, result=bool)
     def swapRuns(self, a, b):

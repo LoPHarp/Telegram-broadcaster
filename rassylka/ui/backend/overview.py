@@ -29,12 +29,13 @@ class OverviewPart(Signals):
         today = self.engine.now().date()
         groups: list[dict] = []
         first = None
-        for r in sorted(active, key=lambda r: r.planned_at)[:limit]:
+        ordered = self._held(sorted(active, key=lambda r: r.planned_at), lambda r: r.id)
+        for r in ordered[:limit]:
             ch, t = chans[r.channel_id], dt_parse(r.planned_at)
             item = {"runId": r.id, "cid": ch.id, "time": t.strftime("%H:%M"), "channel": ch.title,
                     "initials": initials(ch.title), "color": color_for(ch.tg_peer_id), "avatar": file_url(ch.avatar_path),
                     "what": self._what(ch, nxt.get(r.id)), "rel": self._countdown(t), "when": self._when_long(t),
-                    "status": r.status}
+                    "status": r.status, "canDice": self.engine.can_reroll_run(r)}
             label = self._when_long(t).split(" · ")[0]
             if t.date() - today > timedelta(days=1):
                 label = self._when_long(t).split(" · ")[0]
@@ -90,7 +91,8 @@ class OverviewPart(Signals):
         chans = sorted((c for c in st["byChat"] if c["avgViews"]), key=lambda c: -c["avgViews"])[:3]
         mx = max([c["avgViews"] for c in chans] + [1])
         groups, first = self._queue()
-        r = self.engine.next_publication() if self.repo.get_bool("bot_enabled") else None
+        # while times are being edited the card keeps the publication it shows
+        r = self.engine.next_publication() if self.repo.get_bool("bot_enabled") and self._hold is None else None
         nxt = None
         if first and r is not None:
             nxt = next((i for g in groups for i in g["items"] if i["runId"] == r.id), first)

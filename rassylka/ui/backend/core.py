@@ -101,7 +101,10 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
                                    "error", "errorText", "members", "deletePrevious", "sub", "subKind", "group", "ownSched", "schedText"],
                                   parent=self)
         self.upcoming = ListModel(["id", "channel", "avatar", "initials", "color", "when", "date", "countdown", "status",
-                                   "statusText", "note", "details", "cid", "iso", "time", "dayIso", "dayText"], parent=self)
+                                   "statusText", "note", "details", "cid", "iso", "time", "dayIso", "dayText", "rule"], parent=self)
+        self.queue = ListModel(["id", "runId", "label", "time", "channel", "avatar", "initials", "color", "what", "rel",
+                                "canDice"], parent=self)
+        self._hold: list | None = None  # ids in their on-screen order while the user is editing times
         hist_roles = ["id", "cid", "iso", "channel", "avatar", "initials", "color", "when", "date", "status", "statusText",
                       "errorText", "link", "details"]
         self.history = ListModel(hist_roles, parent=self)
@@ -236,6 +239,38 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
     @Property(QObject, constant=True)
     def upcomingModel(self):
         return self.upcoming
+
+    @Property(QObject, constant=True)
+    def queueModel(self):
+        return self.queue
+
+    # ------------------------------------------------------------------ rows stay put while being edited
+    @Slot(bool)
+    def holdOrder(self, on):
+        """While the pointer is over the rows being edited they keep their places; re-sorted afterwards."""
+        if on == (self._hold is not None):
+            return
+        if on:
+            shown = [x["id"] for x in self.upcoming.items()]
+            if not shown:
+                shown = [x["id"] for x in self.queue.items()]
+            self._hold = shown
+            self.holdChanged.emit()
+        else:
+            self._hold = None
+            self.holdChanged.emit()
+            self.refresh_journal()
+
+    @Property(bool, notify=Signals.holdChanged)
+    def holdingOrder(self):
+        return self._hold is not None
+
+    def _held(self, rows: list, key) -> list:
+        """rows (already sorted by time) in the held order; new ones keep their place at the end."""
+        if self._hold is None:
+            return rows
+        pos = {rid: i for i, rid in enumerate(self._hold)}
+        return sorted(rows, key=lambda r: pos.get(key(r), len(pos)))
 
     @Property(QObject, constant=True)
     def historyModel(self):

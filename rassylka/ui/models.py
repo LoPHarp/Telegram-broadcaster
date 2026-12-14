@@ -52,21 +52,23 @@ class ListModel(QAbstractListModel):
                 self.beginRemoveRows(QModelIndex(), row, row)
                 self._items.pop(row)
                 self.endRemoveRows()
-        cur_keys = [x.get(k) for x in self._items]
-        if cur_keys == [x for x in new_keys if x in set(cur_keys)]:
-            # insertions keep relative order → insert in place
-            for row, item in enumerate(new):
-                if row >= len(self._items) or self._items[row].get(k) != item.get(k):
-                    self.beginInsertRows(QModelIndex(), row, row)
-                    self._items.insert(row, item)
-                    self.endInsertRows()
-            for row, item in enumerate(new):
-                if self._items[row] != item:
-                    self._items[row] = item
-                    ix = self.index(row)
-                    self.dataChanged.emit(ix, ix)
-        else:
-            self.beginResetModel()
-            self._items = list(new)
-            self.endResetModel()
+        # reorder by moving rows (not a reset): the views animate the move and keep the row's focus
+        present = {x.get(k) for x in self._items}
+        for row, key in enumerate([x for x in new_keys if x in present]):
+            if self._items[row].get(k) == key:
+                continue
+            src = next(j for j in range(row + 1, len(self._items)) if self._items[j].get(k) == key)
+            self.beginMoveRows(QModelIndex(), src, src, QModelIndex(), row)
+            self._items.insert(row, self._items.pop(src))
+            self.endMoveRows()
+        for row, item in enumerate(new):
+            if row >= len(self._items) or self._items[row].get(k) != item.get(k):
+                self.beginInsertRows(QModelIndex(), row, row)
+                self._items.insert(row, item)
+                self.endInsertRows()
+        for row, item in enumerate(new):
+            if self._items[row] != item:
+                self._items[row] = item
+                ix = self.index(row)
+                self.dataChanged.emit(ix, ix)
         self.countChanged.emit()

@@ -49,6 +49,50 @@ class Rearrange:
             return "gone"
         return self.move_run(run_id, datetime.combine(dt_parse(r.planned_at).date(), t))
 
+    def _dice_range(self, r):
+        """(first, last) minute the dice may pick for this publication on its own day, or None."""
+        ch = self.repo.channel(r.channel_id) if r else None
+        if not ch or not self.run_editable(r):
+            return None
+        s = self.schedule_for(ch)
+        day = dt_parse(r.planned_at).date()
+        if s.time_mode != "random_range" or day in s.date_times:
+            return None
+        lo, hi = datetime.combine(day, s.time_from), datetime.combine(day, s.time_to)
+        if self.repo.get_bool("active_on"):
+            a, z = self.active_hours()
+            if a < z:
+                lo, hi = max(lo, datetime.combine(day, a)), min(hi, datetime.combine(day, z))
+        soon = self.now().replace(second=0, microsecond=0) + timedelta(minutes=2)
+        lo = max(lo, soon)
+        return (lo, hi) if lo <= hi else None
+
+    def can_reroll_run(self, r) -> bool:
+        return self._dice_range(r) is not None
+
+    def reroll_run(self, run_id) -> str:
+        """A new random time the same day, keeping the pause to the other chats.
+        "" = done, otherwise: gone | fixed (the schedule has an exact time) | full (no other free minute)."""
+        r = self.repo.run(run_id)
+        if not self.run_editable(r):
+            return "gone"
+        rng_ = self._dice_range(r)
+        if not rng_:
+            return "fixed"
+        lo, hi = rng_
+        gap = timedelta(minutes=self.gap()[0])
+        others = [dt_parse(x.planned_at) for x in self.repo.active_runs() if x.id != r.id]
+        cur = dt_parse(r.planned_at)
+        free = []
+        t = lo
+        while t <= hi:
+            if t != cur and all(abs(t - o) >= gap for o in others):
+                free.append(t)
+            t += timedelta(minutes=1)
+        if not free:
+            return "full"
+        return self.move_run(run_id, self.rng.choice(free))
+
     def schedule_day_ok(self, ch, d: date) -> bool:
         s = self.schedule_for(ch)
         return d in candidate_days(s, max(0, cycle_index(s, d))) if d >= s.cycle_start else False

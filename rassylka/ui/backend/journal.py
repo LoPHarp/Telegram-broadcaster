@@ -110,6 +110,18 @@ class JournalPart(Signals):
         except OSError as e:
             self.toast.emit(str(e), "error")
 
+    def _days_rule(self, ch) -> str:
+        """Which days the chat's schedule allows, in short: the answer to «why did the day jump a week?»."""
+        s = self.engine.schedule_for(ch)
+        if s.day_mode == "weekdays":
+            wd = self.t("wd_abbr").split(",")
+            return self.t("jr_rule_weekdays", ", ".join(wd[d] for d in sorted(s.weekdays)))
+        if s.day_mode == "dates":
+            return self.t("jr_rule_dates")
+        if s.day_mode == "random_last_k":
+            return self.t("jr_rule_last_k", s.period_days, s.last_k_days)
+        return self.t("jr_rule_fixed", s.period_days)
+
     def refresh_journal(self):
         chans = {c.id: c for c in self.repo.channels()}
         detailed = self.mode == "detailed"
@@ -150,7 +162,7 @@ class JournalPart(Signals):
                        "countdown": self._countdown(t), "status": r.status, "statusText": self.t(f"st_{r.status}"),
                        "note": note, "details": details, "iso": t.isoformat(timespec="minutes"),
                        "time": t.strftime("%H:%M"), "dayIso": t.date().isoformat(),
-                       "dayText": self._when_long(t).split(" · ")[0]})
+                       "dayText": self._when_long(t).split(" · ")[0], "rule": self._days_rule(ch)})
         done = self.repo.q("SELECT * FROM run WHERE status IN ('sent','error','skipped')"
                            " ORDER BY COALESCE(sent_at, planned_at) DESC LIMIT 300")
         nvar = {c.id: len(self.content.send_variants(c.id)) for c in chans.values()}
@@ -172,7 +184,9 @@ class JournalPart(Signals):
                 probs.append(row)
         if self._j_status and self._j_status != "error":
             probs = []
-        self.upcoming.set_items(up)
+        self.upcoming.set_items(self._held(up, lambda x: x["id"]))
+        groups = self._queue()[0]
+        self.queue.set_items([{**i, "id": i["runId"], "label": g["label"]} for g in groups for i in g["items"]])
         self.history.set_items(hist)
         self.problems.set_items(probs)
         self.journalChanged.emit()
