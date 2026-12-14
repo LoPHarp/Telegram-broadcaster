@@ -8,9 +8,30 @@ Rectangle {
     color: Theme.bg
     readonly property var cal: backend.bigCalendar
     function bc(b) {
-        return b === "planned" ? Theme.info : b === "sent" ? Theme.sent : b === "rescheduled" ? Theme.warn
-             : b === "error" ? Theme.error : b === "skipped" ? Theme.text3 : "transparent"
+        return b === "planned" ? Theme.info : b === "sent" ? Theme.ok : b === "rescheduled" ? Theme.warn
+             : b === "error" ? Theme.error : b === "skipped" ? Theme.text2 : "transparent"
     }
+    // a legend entry or a day was clicked: what it means, where to change it, and its cells blink
+    property string about: ""          // legend key
+    property int day: -1               // index of the clicked cell
+    property int flashRun: 0
+    readonly property var aboutKeys: ({ planned: "cal_about_planned", sent: "cal_about_sent", rescheduled: "cal_about_rescheduled", error: "cal_about_error", skipped: "cal_about_skipped", window: "cal_about_window", blocked: "cal_about_blocked", today: "cal_about_today", outmonth: "cal_about_outmonth" })
+    readonly property var statusKeys: ["planned", "sent", "rescheduled", "error", "skipped"]
+    function matches(c, key) {
+        if (!c.inMonth) return false
+        if (key === "window") return c.window === true
+        if (key === "blocked") return c.blocked === true
+        if (key === "today") return c.today === true
+        return (c.items || []).some(function (it) { return it.status === key })
+    }
+    function count(key) { return (cal.cells || []).filter(function (c) { return matches(c, key) }).length }
+    function explain(key) {
+        day = -1
+        about = key
+        flashRun += 1
+    }
+    onVisibleChanged: if (!visible) { about = ""; day = -1 }
+    Connections { target: backend; function onBigCalendarChanged() { if (!root.cal.cells) return; if (root.day >= root.cal.cells.length) root.day = -1 } }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 16
         spacing: 10
@@ -18,10 +39,10 @@ Rectangle {
             Layout.fillWidth: true; spacing: 6
             Text { text: backend.s.big_calendar_title; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font }
             Item { Layout.fillWidth: true }
-            IconBtn { icon: "left"; framed: true; size: 24; onClicked: backend.bigCalendarShift(-1) }
+            IconBtn { icon: "left"; framed: true; size: 24; onClicked: { root.day = -1; backend.bigCalendarShift(-1) } }
             Text { text: root.cal.title || ""; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold; font.family: Theme.font
                    Layout.preferredWidth: 140; horizontalAlignment: Text.AlignHCenter }
-            IconBtn { icon: "right"; framed: true; size: 24; onClicked: backend.bigCalendarShift(1) }
+            IconBtn { icon: "right"; framed: true; size: 24; onClicked: { root.day = -1; backend.bigCalendarShift(1) } }
         }
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -40,65 +61,149 @@ Rectangle {
                 Repeater {
                     model: root.cal.cells || []
                     delegate: Rectangle {
+                        id: cell
                         width: grid.width / 7; height: grid.height / 6
                         readonly property var c: modelData
-                        color: c.window ? Theme.cycleWindow : (c.inMonth ? Theme.bg : Theme.outMonth)
+                        // another month is plain black: no colours, no «may go out», nothing to read as a status
+                        color: !c.inMonth ? Theme.outMonth : c.window ? Theme.cycleWindow : Theme.bg
                         border.color: Theme.lineInner
-                        Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; border.width: c.border ? 1 : 0
-                                    border.color: root.bc(c.border); opacity: 0.7 }
-                        Rectangle { x: 4; y: 4; width: 20; height: 18; radius: Theme.radiusSmall; color: c.today ? Theme.accent : "transparent" }
-                        Text { x: 4; y: 4; width: 20; height: 18; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                        Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; visible: c.inMonth
+                                    border.width: c.border ? 1 : 0; border.color: root.bc(c.border); opacity: 0.7 }
+                        Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; border.color: Theme.info; border.width: 2
+                                    visible: c.today }
+                        Rectangle { visible: c.today; x: 4; y: 2; width: 26; height: 24; radius: 12; color: Theme.info }
+                        Text { x: 4; y: c.today ? 2 : 4; width: c.today ? 26 : 20; height: c.today ? 24 : 18
+                               horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                                text: c.day; color: c.today ? "white" : c.inMonth && !c.blocked ? Theme.text : Theme.text3
-                               font.pixelSize: Theme.fsSmall; font.family: Theme.font; font.strikeout: c.blocked === true }
-                        Text { visible: c.blocked === true; anchors.right: parent.right; anchors.rightMargin: 6; y: 6
+                               font.pixelSize: c.today ? 16 : Theme.fsSmall; font.bold: c.today === true
+                               font.family: Theme.font; font.strikeout: c.blocked === true && c.inMonth }
+                        Text { visible: c.today === true; x: 34; y: 7; text: backend.s.today; color: Theme.info; font.pixelSize: 10; font.family: Theme.font }
+                        Text { visible: c.blocked === true && c.inMonth; anchors.right: parent.right; anchors.rightMargin: 6; y: 6
                                text: backend.s.legend_blocked; color: Theme.text3; font.pixelSize: 10; font.family: Theme.font }
                         Column {
-                            x: 6; y: 26; width: parent.width - 10; spacing: 2
-                            clip: true; height: parent.height - 30
+                            x: 6; y: 28; width: parent.width - 10; spacing: 2
+                            clip: true; height: parent.height - 32
+                            opacity: c.inMonth ? 1 : 0.35
                             Repeater {
                                 model: c.items
                                 Row {
                                     spacing: 4; width: parent.width
-                                    Rectangle { width: 6; height: 6; radius: 1; color: root.bc(modelData.status); anchors.verticalCenter: parent.verticalCenter }
+                                    Rectangle { width: 7; height: 7; radius: 2; anchors.verticalCenter: parent.verticalCenter
+                                                color: modelData.status === "skipped" ? "transparent" : root.bc(modelData.status)
+                                                border.width: modelData.status === "skipped" ? 1.5 : 0; border.color: Theme.text2 }
                                     Text { id: tm; text: modelData.time; color: Theme.text2; font.pixelSize: 10; font.family: Theme.mono
                                            anchors.verticalCenter: parent.verticalCenter }
                                     Text { text: modelData.channel; color: Theme.text; font.pixelSize: Theme.fsSmall; font.family: Theme.font
-                                           elide: Text.ElideRight; width: parent.width - tm.width - 18 }
+                                           elide: Text.ElideRight; width: parent.width - tm.width - 19 }
                                 }
                             }
                         }
+                        Rectangle {
+                            id: flash
+                            anchors.fill: parent; color: "transparent"; border.width: 3; opacity: 0
+                            border.color: root.about === "error" ? Theme.error : root.about === "rescheduled" ? Theme.warn
+                                          : root.about === "sent" ? Theme.ok : Theme.info
+                            Rectangle { anchors.fill: parent; color: parent.border.color; opacity: 0.25 }
+                            SequentialAnimation {
+                                id: blink; loops: 3
+                                NumberAnimation { target: flash; property: "opacity"; to: 1; duration: 220 }
+                                NumberAnimation { target: flash; property: "opacity"; to: 0.15; duration: 280 }
+                                onFinished: flash.opacity = 0
+                            }
+                            Connections { target: root
+                                          function onFlashRunChanged() { blink.stop(); flash.opacity = 0; if (root.matches(cell.c, root.about)) blink.start() } }
+                        }
+                        Rectangle { anchors.fill: parent; color: "transparent"; border.width: 2; border.color: Theme.text; visible: root.day === index }
+                        MouseArea {
+                            id: cellMa
+                            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: { root.about = ""; root.day = index }
+                        }
+                        Tip { shown: cellMa.containsMouse && cell.c.items.length > 0
+                              text: cell.c.items.map(function (it) { return it.time + "  " + it.channel + " — " + it.statusText }).join("\n") }
                     }
                 }
             }
         }
-        // легенда: что значат цвета и точки (серый фон клеток тоже расшифрован)
+        // легенда: каждая запись — кнопка с пояснением
         Flow {
-            Layout.fillWidth: true; spacing: 16
+            Layout.fillWidth: true; spacing: 6
             Repeater {
                 model: [
-                    { t: backend.s.legend_planned, c: Theme.info, k: "dot" },
-                    { t: backend.s.legend_sent, c: Theme.sent, k: "dot" },
-                    { t: backend.s.legend_rescheduled, c: Theme.warn, k: "dot" },
-                    { t: backend.s.legend_error, c: Theme.error, k: "dot" },
-                    { t: backend.s.legend_skipped, c: Theme.text3, k: "dot" },
-                    { t: backend.s.legend_window, c: Theme.cycleWindow, k: "box" },
-                    { t: backend.s.legend_blocked, c: Theme.text3, k: "off" },
-                    { t: backend.s.legend_today_cell, c: Theme.accent, k: "today" },
-                    { t: backend.s.legend_outmonth, c: Theme.outMonth, k: "box" }]
-                Row {
-                    spacing: 6
-                    Item {
-                        width: 14; height: 14; anchors.verticalCenter: parent.verticalCenter
-                        Rectangle { visible: modelData.k === "dot"; anchors.centerIn: parent; width: 8; height: 8; radius: 2; color: modelData.c }
-                        Rectangle { visible: modelData.k === "box"; anchors.fill: parent; radius: 2; color: modelData.c; border.color: Theme.border }
-                        Rectangle { visible: modelData.k === "today"; anchors.fill: parent; radius: Theme.radiusSmall; color: modelData.c }
-                        Text { visible: modelData.k === "off"; anchors.centerIn: parent; text: "1"; color: modelData.c; font.strikeout: true
-                               font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+                    { key: "planned", t: backend.s.legend_planned, c: Theme.info, k: "dot" },
+                    { key: "sent", t: backend.s.legend_sent, c: Theme.ok, k: "dot" },
+                    { key: "rescheduled", t: backend.s.legend_rescheduled, c: Theme.warn, k: "dot" },
+                    { key: "error", t: backend.s.legend_error, c: Theme.error, k: "dot" },
+                    { key: "skipped", t: backend.s.legend_skipped, c: Theme.text2, k: "ring" },
+                    { key: "window", t: backend.s.legend_window, c: Theme.cycleWindow, k: "box" },
+                    { key: "blocked", t: backend.s.legend_blocked, c: Theme.text3, k: "off" },
+                    { key: "today", t: backend.s.legend_today_cell, c: Theme.info, k: "today" },
+                    { key: "outmonth", t: backend.s.legend_outmonth, c: Theme.outMonth, k: "box" }]
+                Rectangle {
+                    objectName: "legend_" + modelData.key
+                    width: lr.implicitWidth + 18; height: 28; radius: 7
+                    color: root.about === modelData.key ? Theme.accentSoft : (lm.containsMouse ? Theme.hover : "transparent")
+                    border.color: root.about === modelData.key ? Theme.info : Theme.borderStrong
+                    Row {
+                        id: lr; anchors.centerIn: parent; spacing: 6
+                        Item {
+                            width: 14; height: 14; anchors.verticalCenter: parent.verticalCenter
+                            Rectangle { visible: modelData.k === "dot" || modelData.k === "ring"; anchors.centerIn: parent; width: 9; height: 9; radius: 2
+                                        color: modelData.k === "ring" ? "transparent" : modelData.c
+                                        border.width: modelData.k === "ring" ? 1.5 : 0; border.color: modelData.c }
+                            Rectangle { visible: modelData.k === "box"; anchors.fill: parent; radius: 2; color: modelData.c; border.color: Theme.borderStrong }
+                            Rectangle { visible: modelData.k === "today"; anchors.fill: parent; radius: 7; color: modelData.c }
+                            Text { visible: modelData.k === "off"; anchors.centerIn: parent; text: "1"; color: modelData.c; font.strikeout: true
+                                   font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+                        }
+                        Text { text: modelData.t; color: Theme.text; font.pixelSize: Theme.fsSmall; font.family: Theme.font
+                               anchors.verticalCenter: parent.verticalCenter }
                     }
-                    Text { text: modelData.t; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
-                           anchors.verticalCenter: parent.verticalCenter }
+                    MouseArea { id: lm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: root.about === modelData.key ? root.about = "" : root.explain(modelData.key) }
                 }
             }
+        }
+        // пояснение к нажатой записи или дню
+        Rectangle {
+            id: info
+            objectName: "calInfo"
+            readonly property var cellData: root.day >= 0 && root.cal.cells ? root.cal.cells[root.day] : null
+            visible: root.about !== "" || cellData !== null
+            Layout.fillWidth: true; radius: 8; color: Theme.panel; border.color: Theme.borderStrong
+            implicitHeight: infoCol.implicitHeight + 20
+            Appear {}
+            Column {
+                id: infoCol
+                x: 12; y: 10; width: parent.width - 52; spacing: 6
+                Text {
+                    width: parent.width; wrapMode: Text.WordWrap; color: Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font
+                    text: info.cellData ? info.cellData.dayText + (info.cellData.items.length ? "" : " — " + backend.s.cal_day_empty)
+                          : root.about ? Theme.tr(root.aboutKeys[root.about]) : ""
+                }
+                Text {
+                    visible: root.statusKeys.indexOf(root.about) >= 0 || root.about === "window" || root.about === "blocked"
+                    width: parent.width; wrapMode: Text.WordWrap; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
+                    text: visible ? (root.count(root.about) > 0 ? Theme.tr("cal_found", [root.count(root.about)]) : backend.s.cal_none) : ""
+                }
+                Repeater {
+                    model: info.cellData ? info.cellData.items : []
+                    Text { width: infoCol.width; wrapMode: Text.WordWrap; color: modelData.status === "error" ? Theme.errorText : Theme.text2
+                           font.pixelSize: Theme.fsSmall; font.family: Theme.font
+                           text: modelData.time + "  " + modelData.channel + " — " + modelData.statusText + (modelData.why ? ": " + modelData.why : "") }
+                }
+                Flow {
+                    width: parent.width; spacing: 8
+                    Btn { visible: root.about === "skipped"; icon: "gear"; text: backend.s.cal_go_missed; onClicked: backend.openSettings(3) }
+                    Btn { visible: root.about === "blocked" || (info.cellData !== null && info.cellData.blocked === true)
+                          icon: "gear"; text: backend.s.cal_go_blocked; onClicked: backend.openSettings(2) }
+                    Btn { visible: root.about === "window"; icon: "clock"; text: backend.s.cal_go_schedule; onClicked: backend.openPage("schedule") }
+                    Btn { visible: root.about === "error" || (info.cellData !== null && info.cellData.items.some(function (it) { return it.status === "error" }))
+                          icon: "doc"; text: backend.s.cal_go_journal; onClicked: backend.openPage("journal") }
+                }
+            }
+            IconBtn { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: 8; icon: "close"; size: 22; iconSize: 11
+                      onClicked: { root.about = ""; root.day = -1 } }
         }
     }
 }

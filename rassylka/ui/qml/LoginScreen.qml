@@ -131,7 +131,10 @@ Item {
                 function save() { keys.err = backend.saveApiKeys(apiId.text, apiHash.text) }
                 Text { width: parent.width; wrapMode: Text.WordWrap; text: backend.s.login_no_api; color: Theme.text
                        font.pixelSize: Theme.fs; font.family: Theme.font; lineHeight: 1.15 }
-                Btn { icon: "link"; text: backend.s.api_open_site; onClicked: backend.openLink("https://my.telegram.org/apps") }
+                Btn { width: parent.width; icon: "link"; text: backend.s.api_open_site; onClicked: backend.openLink("https://my.telegram.org/apps") }
+                // the address itself can be selected and copied, e.g. to open it on the phone
+                TextEdit { width: parent.width; readOnly: true; selectByMouse: true; horizontalAlignment: TextEdit.AlignHCenter
+                           text: "https://my.telegram.org/apps"; color: Theme.info; font.pixelSize: Theme.fsSmall; font.family: Theme.mono }
                 Field { id: apiId; width: parent.width; monoFont: true; placeholderText: backend.s.api_id_ph
                         onAccepted: apiHash.forceActiveFocus() }
                 Field { id: apiHash; width: parent.width; monoFont: true; placeholderText: backend.s.api_hash_ph

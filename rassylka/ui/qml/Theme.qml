@@ -36,7 +36,7 @@ QtObject {
     readonly property color errorBadgeText: light ? "#B02C37" : "#F0A3A9"
     readonly property color sent: light ? "#6B7079" : "#8A8E96"
     readonly property color cycleWindow: light ? "#E3EAF4" : "#2F3440"
-    readonly property color outMonth: light ? "#F2F3F5" : "#1A1B1E"
+    readonly property color outMonth: light ? "#D6D9DE" : "#060607"   // days of another month: clearly not this one
     readonly property color hover: light ? "#E9EBEF" : "#35373B"
     readonly property color rowHover: light ? "#F0F2F5" : "#24262A"
     readonly property color dashed: light ? "#AEB3BB" : "#4E5157"

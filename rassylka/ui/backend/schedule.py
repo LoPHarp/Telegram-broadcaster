@@ -290,8 +290,13 @@ class SchedulePart(Signals):
                 if prio.get(st, 0) > prio.get(border, 0):
                     border = st
                 name = chans[r.channel_id].title
-                rows.append({"time": t.strftime("%H:%M"), "channel": name, "status": st, "statusText": label})
+                why = ""
+                if st in ("error", "skipped"):
+                    err, extra = self._done_texts(r, 1, views=False)
+                    why = " · ".join(x for x in [err] + extra if x)
+                rows.append({"time": t.strftime("%H:%M"), "channel": name, "status": st, "statusText": label, "why": why})
             cells.append({"day": d.day, "date": d.isoformat(), "inMonth": d.month == first.month,
+                          "dayText": f"{d.day} {self.t('months_gen').split(',')[d.month - 1]}",
                           "today": d == today, "border": border if border != "skipped" else "skipped",
                           "window": d in window_days and not items, "items": rows, "blocked": d in blocked})
         return {"title": f"{self.t('months').split(',')[first.month - 1]} {first.year}",

@@ -24,6 +24,9 @@ Item {
         if (page === "schedule" && schedStep.props.diceReady) schedStep.props.rollDice()
         else backend.reroll()
     }
+    // «назад / вперёд»: the page and, on the two editor pages, the chat
+    readonly property string navKey: page + "|" + (editorPage ? backend.activeTab : "")
+    function navRestore(key) { var a = key.split("|"); go(a[0]); if (a[1]) backend.activateTab(a[1]) }
     function format(k) { if (page === "ads") adsStep.editor.format(k) }
     function showAnnouncement() { go("ads") }
     function goto(p) { go(p) }

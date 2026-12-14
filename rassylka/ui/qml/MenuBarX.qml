@@ -26,6 +26,10 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: 8; anchors.rightMargin: 8
         spacing: 2
+        IconBtn { objectName: "navBack"; icon: "left"; size: 24; iconSize: 14; tip: backend.s.nav_back
+                  enabled: !!root.act && root.act.canBack; onClicked: root.act.back() }
+        IconBtn { objectName: "navForward"; icon: "right"; size: 24; iconSize: 14; tip: backend.s.nav_forward
+                  enabled: !!root.act && root.act.canForward; onClicked: root.act.forward() }
         Row {
             spacing: 8
             Layout.leftMargin: 4; Layout.rightMargin: 12

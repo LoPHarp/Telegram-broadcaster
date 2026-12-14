@@ -29,6 +29,12 @@ Item {
     function format(k) { if (page === "ads") steps.editor.format(k) }
     function showAnnouncement() { go("ads") }
     function goto(p) { go(p) }
+    readonly property string navKey: page + "|" + (fav ? 1 : 0) + "|" + (stepPage || page === "chat" ? backend.activeTab : "")
+    function navRestore(key) {
+        var a = key.split("|")
+        go(a[0]); if (a[2]) backend.activateTab(a[2])
+        go(a[0]); fav = a[1] === "1"
+    }
     function closeTools() { for (var i = 0; i < toolPages.length; ++i) backend.closeTab(toolPages[i]) }
     function go(p) {
         if (p === "ads" || p === "schedule") { closeTools(); if (fav) { fav = false; backend.activateTab("general") } steps.step = p === "schedule" ? 1 : 0; page = p }

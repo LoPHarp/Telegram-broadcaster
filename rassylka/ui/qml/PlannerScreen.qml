@@ -43,6 +43,14 @@ Item {
     function format(k) { if (tab === "ads" && steps.step === 0) steps.editor.format(k) }
     function showAnnouncement() { go("ads"); steps.step = 0 }
     function goto(p) { go(p) }
+    readonly property string navKey: tab + "|" + (tab === "plan" ? view : "") + "|" + (tab === "ads" ? steps.step : "")
+                                     + "|" + (tab === "ads" ? backend.activeTab : "")
+    function navRestore(key) {
+        var a = key.split("|")
+        if (a[0] === "plan") { closeTools(); tab = "plan"; view = a[1] }
+        else if (a[0] === "ads") { go("ads"); if (a[3]) backend.activateTab(a[3]); steps.step = parseInt(a[2]) }
+        else go(a[0])
+    }
     function closeTools() { for (var i = 0; i < toolTabs.length; ++i) backend.closeTab(toolTabs[i]) }
     function go(p) {
         if (p === "ads" || p === "schedule") { closeTools(); tab = "ads"; steps.step = p === "schedule" ? 1 : 0 }

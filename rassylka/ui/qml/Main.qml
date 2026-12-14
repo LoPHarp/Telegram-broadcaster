@@ -32,10 +32,37 @@ ApplicationWindow {
     property bool shattering: false
     property bool trayHintShown: false
 
+    // «назад / вперёд», as in a browser: every change of page or chat is remembered
+    property var navPast: []
+    property var navAhead: []
+    property string navHere: ""
+    readonly property string navKey: mainScreen && shown === "main" && mainScreen.navKey !== undefined ? mainScreen.navKey : ""
+    onNavKeyChanged: Qt.callLater(navRecord)        // one entry for one click, not for every step in between
+    onMainScreenChanged: { navPast = []; navAhead = []; navHere = "" }
+    function navRecord() {
+        if (navKey === "" || navKey === navHere) return
+        if (navHere !== "") { navPast = navPast.concat([navHere]).slice(-50); navAhead = [] }
+        navHere = navKey
+    }
+    function navGo(dir) {
+        navRecord()
+        var from = (dir < 0 ? navPast : navAhead).slice()
+        if (!from.length || !mainScreen) return
+        var key = from.pop(), to = (dir < 0 ? navAhead : navPast).concat([navHere])
+        if (dir < 0) { navPast = from; navAhead = to } else { navAhead = from; navPast = to }
+        navHere = key
+        mainScreen.navRestore(key)
+        navHere = mainScreen.navKey     // a chat removed meanwhile cannot be opened: stay where we landed
+    }
+
     // every command of menus, toolbar, palette and shortcuts goes through here
     QtObject {
         id: act
         readonly property bool canRevert: !!win.mainScreen && win.mainScreen.editor.canRevert
+        readonly property bool canBack: win.navPast.length > 0
+        readonly property bool canForward: win.navAhead.length > 0
+        function back() { win.navGo(-1) }
+        function forward() { win.navGo(1) }
         function addChannels() { addDlg.open() }
         function checkChats() { checkDlg.start() }
         function sendNow(runId, channel) {
@@ -100,6 +127,8 @@ ApplicationWindow {
             } else win.shown = backend.screen
         }
         function onToast(text, kind) { toast.show(text, kind) }
+        function onOpenPage(page) { win.mainScreen.goto(page) }
+        function onOpenSettings(section) { win.mainScreen.goto("settings"); win.mainScreen.settingsPage.section = section }
         function onNoticesChanged() { Qt.callLater(act.showNotices) }
         function onAccountAlertChanged() { Qt.callLater(act.showNotices) }
     }
@@ -149,6 +178,14 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl+Shift+="]; onActivated: backend.zoomStep(1) }
     Shortcut { sequences: [StandardKey.ZoomOut, "Ctrl+-"]; onActivated: backend.zoomStep(-1) }
     Shortcut { sequence: "Ctrl+0"; onActivated: backend.zoomReset() }
+    Shortcut { sequences: [StandardKey.Back, "Alt+Left"]; enabled: win.shown === "main"; onActivated: act.back() }
+    Shortcut { sequences: [StandardKey.Forward, "Alt+Right"]; enabled: win.shown === "main"; onActivated: act.forward() }
+    // the «back / forward» buttons of a mouse
+    MouseArea {
+        anchors.fill: parent; z: 100; enabled: win.shown === "main"
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        onClicked: (m) => m.button === Qt.BackButton ? act.back() : act.forward()
+    }
     Shortcut { sequence: "Ctrl+K"; enabled: win.shown === "main"; onActivated: palette.open() }
     Shortcut { sequence: "Ctrl+Q"; onActivated: backend.quit() }
     Shortcut { sequence: "Ctrl+B"; enabled: win.shown === "main"; onActivated: act.format("bold") }

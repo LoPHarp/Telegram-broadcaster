@@ -57,6 +57,14 @@ Item {
         }
         MouseArea { id: spm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.step = sp.n }
     }
+    readonly property string navKey: centerKind === "editor" ? "editor|" + step + "|" + backend.activeTab : centerKind + "||"
+    function navRestore(key) {
+        var a = key.split("|")
+        if (a[0] !== "editor") { backend.activateTab(a[0]); return }
+        var tools = ["calendar", "stats", "settings", "account"]
+        for (var i = 0; i < tools.length; ++i) backend.closeTab(tools[i])
+        backend.activateTab(a[2]); root.step = parseInt(a[1])
+    }
     function format(k) { if (root.centerKind === "editor") editorArea.format(k) }
     function showAnnouncement() { root.step = 0 }
     function goto(page) { if (page === "schedule") root.step = 1; else if (page === "ads") root.step = 0

@@ -30,4 +30,4 @@ def test_reorder_moves_rows():
     m.modelReset.connect(lambda: resets.append(1))
     m.set_items([{"id": 3}, {"id": 1}, {"id": 4}])
     assert [x["id"] for x in m.items()] == [3, 1, 4]
-    assert moved == [2] and not resets
+    assert moved == [1] and not resets  # row 3 (second after the removal) went to the top

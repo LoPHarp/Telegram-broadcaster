@@ -56,8 +56,9 @@ Rectangle {
                     Rectangle {
                         anchors.fill: parent; anchors.margins: 3
                         radius: Theme.radius
-                        opacity: cell.c.inMonth ? 1 : 0.45
-                        color: cell.c.picked ? root.tint(Theme.accent, 0.55)
+                        opacity: cell.c.inMonth || cell.c.picked ? 1 : 0.6
+                        color: !cell.c.inMonth && !cell.c.picked ? Theme.outMonth
+                             : cell.c.picked ? root.tint(Theme.accent, 0.55)
                              : cell.c.window ? root.tint(Theme.accent, cellMa.containsMouse ? 0.32 : 0.24)
                              : cell.c.state === "past" || cell.c.state === "blocked" ? "transparent"
                              : root.tint(root.stateColor(cell.c.state), cellMa.containsMouse ? 0.22 : 0.12)
@@ -68,11 +69,14 @@ Rectangle {
                                     : cell.c.today ? Theme.text2
                                     : cell.c.state === "past" || cell.c.state === "blocked" ? Theme.borderStrong
                                     : root.tint(root.stateColor(cell.c.state), cellMa.containsMouse ? 1 : 0.8)
+                        Rectangle { visible: cell.c.today; x: 3; y: (grid.ch < 52 ? (parent.height - height) / 2 : 3)
+                                    width: 28; height: Math.min(28, parent.height - 4); radius: 14; color: Theme.info }
                         Text {
-                            x: 8; y: grid.ch < 52 ? (parent.height - height) / 2 : 6
+                            x: cell.c.today ? 3 : 8; y: grid.ch < 52 ? (parent.height - height) / 2 : (cell.c.today ? 7 : 6)
+                            width: cell.c.today ? 28 : implicitWidth; horizontalAlignment: Text.AlignHCenter
                             text: cell.c.day
-                            color: cell.c.state === "past" || cell.c.state === "blocked" ? Theme.text3 : Theme.text
-                            font.pixelSize: 14; font.weight: cell.c.today ? Font.Bold : Font.Normal; font.family: Theme.font
+                            color: cell.c.today ? "white" : cell.c.state === "past" || cell.c.state === "blocked" || !cell.c.inMonth ? Theme.text3 : Theme.text
+                            font.pixelSize: cell.c.today ? 17 : 14; font.weight: cell.c.today ? Font.Bold : Font.Normal; font.family: Theme.font
                             font.strikeout: cell.c.state === "blocked"
                         }
                         // picked: a round badge with the order of this publication (1, 2, 3… by date)
