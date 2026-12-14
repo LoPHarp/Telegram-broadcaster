@@ -121,3 +121,20 @@ def test_period_runs_for_the_week_grid(bk):  # noqa: F811
     assert [r["id"] for r in rows] == [planned["id"]] and rows[0]["cid"] == cid
     assert bk.periodRuns((day + timedelta(days=1)).isoformat(), 3) == []
     assert bk.periodRuns("не дата", 7) == []
+
+
+def test_rows_keep_their_places_while_being_edited(bk):  # noqa: F811
+    for i in range(3):
+        bk.repo.add_channel(-100100 - i, f"Чат {i}", "group", 100)
+    bk.content.set_global_text("Продам кафе")
+    bk.engine.replan()
+    bk.refresh_all()
+    order = [x["id"] for x in bk.upcoming.items()]
+    bk.holdOrder(True)
+    assert bk.setRunTime(order[0], "23:50")
+    assert [x["id"] for x in bk.upcoming.items()] == order
+    assert [x["id"] for x in bk.queue.items()] == order
+    bk.holdOrder(False)
+    assert [x["id"] for x in bk.upcoming.items()] == order[1:] + order[:1]
+    assert [x["id"] for x in bk.queue.items()] == order[1:] + order[:1]
+    assert bk.upcoming.items()[0]["rule"]

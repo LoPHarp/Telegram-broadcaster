@@ -98,3 +98,18 @@ def test_spread_without_days_says_so(engine, repo, content):
     setup(engine, repo, content, 3, day_mode="dates", dates=frozenset())
     moves, err = engine.plan_spread()
     assert moves == [] and err in ("no_days", "nothing")
+
+
+def test_dice_of_one_publication_keeps_day_and_others(engine, repo, content):
+    setup(engine, repo, content, 3)
+    before = runs_by_chat(repo)
+    r = repo.active_runs()[0]
+    assert engine.can_reroll_run(r)
+    assert engine.reroll_run(r.id) == ""
+    after = runs_by_chat(repo)
+    moved = [c for c in before if before[c] != after[c]]
+    assert moved == [r.channel_id]
+    assert after[r.channel_id].date() == before[r.channel_id].date()
+    gap = timedelta(minutes=engine.gap()[0])
+    assert all(abs(after[r.channel_id] - t) >= gap for c, t in after.items() if c != r.channel_id)
+    assert engine.reroll_run(99999) == "gone"

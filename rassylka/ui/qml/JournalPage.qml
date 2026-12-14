@@ -111,11 +111,15 @@ Item {
                                font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter } } }
                 Item { width: rw.w * root.cols[3] - 12; height: rw.height
                     Row { anchors.fill: parent; spacing: 6
-                        Text { width: parent.width - actions.width - 6; height: rw.height; verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight
-                               text: (rw.d.details || "") + (rw.editable && rw.d.rule ? " · " + rw.d.rule : ""); color: rw.d.status === "error" ? Theme.errorText : Theme.text2
-                               font.pixelSize: Theme.fsSmall; font.family: Theme.font
-                               MouseArea { id: dm; anchors.fill: parent; hoverEnabled: true }
-                               ToolTip.visible: dm.containsMouse && text.length > 50; ToolTip.text: text; ToolTip.delay: 400 }
+                        Column { width: parent.width - actions.width - 6; anchors.verticalCenter: parent.verticalCenter; spacing: 1
+                            Text { width: parent.width; elide: Text.ElideRight
+                                   text: rw.d.details || ""; color: rw.d.status === "error" ? Theme.errorText : Theme.text2
+                                   font.pixelSize: Theme.fsSmall; font.family: Theme.font
+                                   MouseArea { id: dm; anchors.fill: parent; hoverEnabled: true }
+                                   ToolTip.visible: dm.containsMouse && text.length > 50; ToolTip.text: text; ToolTip.delay: 400 }
+                            // which days the schedule allows: why ‹ › may jump over a week
+                            Text { visible: rw.editable && !!rw.d.rule; width: parent.width; elide: Text.ElideRight
+                                   text: rw.d.rule || ""; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.family: Theme.font } }
                         Row { id: actions; spacing: 4; anchors.verticalCenter: parent.verticalCenter
                             IconBtn { visible: rw.canAct; icon: "play"; size: 24; iconSize: 12; framed: true; tip: backend.s.send_now; onClicked: rw.sendNow() }
                             IconBtn { visible: rw.canAct; icon: "skip"; size: 24; iconSize: 12; framed: true; tip: backend.s.ov_skip

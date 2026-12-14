@@ -178,8 +178,8 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.ZoomIn, "Ctrl+=", "Ctrl+Shift+="]; onActivated: backend.zoomStep(1) }
     Shortcut { sequences: [StandardKey.ZoomOut, "Ctrl+-"]; onActivated: backend.zoomStep(-1) }
     Shortcut { sequence: "Ctrl+0"; onActivated: backend.zoomReset() }
-    Shortcut { sequences: [StandardKey.Back, "Alt+Left"]; enabled: win.shown === "main"; onActivated: act.back() }
-    Shortcut { sequences: [StandardKey.Forward, "Alt+Right"]; enabled: win.shown === "main"; onActivated: act.forward() }
+    Shortcut { sequences: ["Alt+Left", "Back"]; enabled: win.shown === "main"; onActivated: act.back() }
+    Shortcut { sequences: ["Alt+Right", "Forward"]; enabled: win.shown === "main"; onActivated: act.forward() }
     // the «back / forward» buttons of a mouse
     MouseArea {
         anchors.fill: parent; z: 100; enabled: win.shown === "main"
