@@ -263,7 +263,7 @@ class EditorPart(Signals):
         return spin.group_at(text, pos) or {}
 
     # ------------------------------------------------------------------ шаблоны объявлений
-    @Property("QVariantList", notify=Signals.templatesChanged)
+    @Property("QVariant", notify=Signals.templatesChanged)
     def templates(self):
         return self._templates
 

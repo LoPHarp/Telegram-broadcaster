@@ -25,18 +25,20 @@ class JournalPart(Signals):
         self._j_status = st
         self.refresh_journal()
 
-    @Property("QVariantList", notify=Signals.journalChanged)
+    # "QVariant", not "QVariantList": QML then keeps a copy; a typed list is read again from here for every element
+    # looked at, which froze the window for a second with hundreds of chats
+    @Property("QVariant", notify=Signals.journalChanged)
     def journalChannels(self):
         return [{"id": 0, "title": self.t("all_channels")}] + [{"id": c.id, "title": c.title}
                                                                for c in self.repo.channels()]
 
-    @Property("QVariantList", notify=Signals.journalChanged)
+    @Property("QVariant", notify=Signals.journalChanged)
     def journalStatuses(self):
         return [{"id": k, "title": self.t(t)} for k, t in (("", "all_statuses"), ("planned", "st_planned"),
                 ("rescheduled", "st_rescheduled"), ("sent", "st_sent"), ("sent_late", "st_sent_late"),
                 ("error", "st_error"), ("skipped", "st_skipped"))]
 
-    @Property("QVariantList", notify=Signals.journalChanged)
+    @Property("QVariant", notify=Signals.journalChanged)
     def recentHistory(self):
         return self.history.items()[:3]
 

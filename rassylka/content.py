@@ -579,7 +579,7 @@ class Content:
             return (rng or random.Random()).choice(usable)
         ch = self.repo.channel(cid)
         if ch.last_variant is None:
-            pos = [c.id for c in self.repo.channels()].index(cid)
+            pos = self.repo.channel_position(cid)
             return usable[pos % len(usable)]
         later = [i for i in usable if i > ch.last_variant]
         return later[0] if later else usable[0]

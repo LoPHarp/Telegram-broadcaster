@@ -12,7 +12,7 @@ class TabsPart(Signals):
         self.activateTab("general" if tab == "general" else f"ch:{self._selected}" if self._selected else "general")
 
     # ------------------------------------------------------------------ IDE-like tabs in the centre
-    @Property("QVariantList", notify=Signals.channelsChanged)
+    @Property("QVariant", notify=Signals.channelsChanged)
     def scheduleTargets(self):
         """«Для: …» в шаге «Расписание»: общий вариант и ВСЕ чаты (не только открытые вкладки)."""
         out = [{"key": "general", "title": self.t("tab_general")}]
@@ -21,7 +21,7 @@ class TabsPart(Signals):
             out.append({"key": f"ch:{ch.id}", "title": title, "id": ch.id})
         return out
 
-    @Property("QVariantList", notify=Signals.tabsChanged)
+    @Property("QVariant", notify=Signals.tabsChanged)
     def tabs(self):
         out = []
         detailed = self.mode == "detailed"

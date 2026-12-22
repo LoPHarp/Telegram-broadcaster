@@ -19,6 +19,7 @@ Popup {
     onOpened: { field.text = ""; q = ""; cur = 0; field.forceActiveFocus() }
 
     readonly property var results: {
+        if (!visible) return []          // closed: nothing to build on every change of the journal
         var out = [], s = q.trim().toLowerCase()
         var chs = backend.journalChannels.slice(1)
         for (var i = 0; i < chs.length; ++i)

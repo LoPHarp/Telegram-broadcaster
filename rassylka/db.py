@@ -135,11 +135,24 @@ class Row(dict):
     __getattr__ = dict.get
 
 
+def _row_factory():
+    """Rows as dicts; the column names are read once per query, not once per row (most of a redraw with hundreds
+    of chats was spent there)."""
+    last: list = [None, ()]
+
+    def make(cursor, values):
+        d = cursor.description
+        if d is not last[0]:
+            last[0], last[1] = d, tuple(c[0] for c in d)
+        return Row(zip(last[1], values))
+    return make
+
+
 class Repo:
     def __init__(self, path: str = ":memory:"):
         self.path = path
         self.con = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        self.con.row_factory = lambda c, r: Row(zip([d[0] for d in c.description], r))
+        self.con.row_factory = _row_factory()
         self.con.execute("PRAGMA foreign_keys=ON")
         if path != ":memory:":
             self.con.execute("PRAGMA journal_mode=WAL")
@@ -345,6 +358,12 @@ class Repo:
     # channels
     def channels(self):
         return self.q("SELECT * FROM channel ORDER BY sort_order, id")
+
+    def channel_position(self, cid) -> int:
+        """The chat's place in the list (0 = first), without reading the whole list."""
+        r = self.one("SELECT COUNT(*) AS n FROM channel a, channel b WHERE b.id=? AND (a.sort_order<b.sort_order"
+                     " OR (a.sort_order=b.sort_order AND a.id<b.id))", cid)
+        return r.n
 
     def channel(self, cid):
         return self.one("SELECT * FROM channel WHERE id=?", cid)

@@ -283,7 +283,7 @@ class ChannelsPart(Signals):
         log.info("chat check: %s chats, %s with problems", len(rows), self._check["bad"] + self._check["warn"])
 
     # ------------------------------------------------------------------ chats switched off automatically
-    @Property("QVariantList", notify=Signals.noticesChanged)
+    @Property("QVariant", notify=Signals.noticesChanged)
     def notices(self):
         seen = self.repo.get("notices_seen") or "0"
         out = []
