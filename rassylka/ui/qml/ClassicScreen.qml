@@ -234,6 +234,21 @@ Item {
                 IconBtn { icon: "close"; iconSize: 12; tip: backend.s.close; onClicked: queueDlg.close() }
             }
             SpreadBar { Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 6 }
+            // this window has no calendar to draw the proposal on, so it is listed: chat, where from, where to
+            Flickable {
+                visible: backend.spread.active === true
+                Layout.fillWidth: true; Layout.leftMargin: 14; Layout.rightMargin: 14; Layout.bottomMargin: 6
+                Layout.preferredHeight: Math.min(moves.implicitHeight, 120); contentHeight: moves.implicitHeight; clip: true
+                Column {
+                    id: moves
+                    spacing: 3
+                    Repeater {
+                        model: backend.spread.items || []
+                        Text { text: modelData.channel + ":  " + modelData.fromText + "  →  " + modelData.toText
+                               color: Theme.text; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+                    }
+                }
+            }
             JournalPage {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 12; Layout.topMargin: 0
                 onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
