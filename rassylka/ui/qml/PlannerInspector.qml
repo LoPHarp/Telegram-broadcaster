@@ -18,7 +18,7 @@ Rectangle {
     readonly property var nx: ov.next || ({})
     // fresh data of the open post (it may have been moved, sent or skipped meanwhile)
     readonly property var run: {
-        backend.journalChanged
+        backend.journalWatch
         if (!runId) return null
         var rs = runSnap ? backend.chatRuns(runSnap.cid, 80) : []
         for (var i = 0; i < rs.length; ++i) if (rs[i].id === runId) return rs[i]

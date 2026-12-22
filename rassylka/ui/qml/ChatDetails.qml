@@ -31,7 +31,7 @@ Card {
             Cap { text: backend.s.cd_last }
             Repeater {
                 id: hist
-                readonly property var rows: { backend.journalChanged; return backend.chatRuns(backend.selectedChannel, 4).filter(function (r) { return !r.future }).reverse() }
+                readonly property var rows: { backend.journalWatch; return backend.chatRuns(backend.selectedChannel, 4).filter(function (r) { return !r.future }).reverse() }
                 model: rows
                 RowLayout { Layout.fillWidth: true; spacing: 8
                     Text { text: modelData.when; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.mono; Layout.fillWidth: true; elide: Text.ElideRight }

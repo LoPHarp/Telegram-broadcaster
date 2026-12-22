@@ -24,7 +24,7 @@ Item {
     }
     // runs of the week by «chat|day»
     readonly property var byCell: {
-        backend.journalChanged; backend.channelsChanged; backend.spreadChanged
+        backend.journalWatch; backend.channelsWatch; backend.spreadWatch
         var m = {}, rs = backend.periodRuns(weekStart, 7)
         for (var i = 0; i < rs.length; ++i) {
             var k = rs[i].cid + "|" + rs[i].dayIso

@@ -13,8 +13,8 @@ Item {
     signal editAd()
     signal editSchedule()
     signal infoToggled()
-    readonly property var runs: { backend.journalChanged; backend.channelsChanged; backend.spreadChanged; return cid ? backend.chatRuns(cid, 40) : [] }
-    readonly property var variants: { backend.editorChanged; backend.channelsChanged; return cid || fav ? [] : backend.variantTexts(0) }
+    readonly property var runs: { backend.journalWatch; backend.channelsWatch; backend.spreadWatch; return cid ? backend.chatRuns(cid, 40) : [] }
+    readonly property var variants: { backend.editorWatch; backend.channelsWatch; return cid || fav ? [] : backend.variantTexts(0) }
     readonly property var info: backend.selectedInfo
 
     component Chip: Rectangle {

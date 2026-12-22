@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from datetime import date
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import Property, QUrl, Signal
 
 PALETTE = ["#6A5ACD", "#2F7F7A", "#96703F", "#3C7FA0", "#8E4F6E", "#5B7A3A", "#4A5568"]
 ACCENTS = ("#5A6B7D", "#4B7FB8", "#7A2E3B", "#2F7A5B")
@@ -108,3 +108,10 @@ class Signals:
     openPage = Signal(str)     # show a page of the layout (from the calendar legend)
     openSettings = Signal(int)  # show a section of «Настройки»
     tabActivated = Signal(str)  # a tab was asked for (menu, palette, a click): the layouts without tabs show its page
+
+    # A QML binding that calls a slot (chatRuns, periodRuns, …) re-runs only when a *property* it reads changes;
+    # naming a signal does nothing. These carry no value, a binding reads one to be told «ask again».
+    journalWatch = Property(int, lambda self: 0, notify=journalChanged)
+    channelsWatch = Property(int, lambda self: 0, notify=channelsChanged)
+    editorWatch = Property(int, lambda self: 0, notify=editorChanged)
+    spreadWatch = Property(int, lambda self: 0, notify=spreadChanged)
