@@ -427,3 +427,24 @@ def test_a_ticked_chat_with_a_long_id_is_added(bk):
 
     asyncio.run(go())
     assert bk.repo.channel_by_peer(BIG_ID) is not None
+
+
+def test_publish_now_over_the_daily_limit_moves_nothing_and_says_why(bk):
+    """«Publish now» promised «goes out in a few seconds», then the daily limit silently moved the post away."""
+    from datetime import datetime
+    repo = bk.repo
+    repo.add_channel(1, "A", kind="channel")
+    repo.add_channel(2, "B", kind="channel")
+    bk.content.set_global_text("text")
+    bk.engine.set_bot_enabled(True)
+    bk.engine.ensure_planned()
+    first, second = repo.active_runs()[:2]
+    repo.update_run(first.id, status="sent", sent_at=datetime.now())
+    repo.set("daily_limit_on", True)
+    repo.set("daily_limit", 1)
+    planned = repo.run(second.id).planned_at
+    said = []
+    bk.toast.connect(lambda text, kind: said.append(text))
+    bk.sendNow(second.id)
+    assert repo.run(second.id).planned_at == planned and repo.run(second.id).note != "send_now"
+    assert said and "лимит" in said[-1].lower()

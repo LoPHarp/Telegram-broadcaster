@@ -521,3 +521,18 @@ def test_new_chat_does_not_follow_a_post_moved_by_hand_off_the_schedule(repo, co
     t = dt_parse(repo.active_runs(b)[0].planned_at)
     assert t.weekday() in s.weekdays, t
     assert 7 <= t.hour < 21, t
+
+
+def test_a_queue_that_runs_past_midnight_does_not_post_on_a_blocked_day(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    r = repo.active_runs(cid)[0]
+    day = dt_parse(r.planned_at).date()
+    after = day + timedelta(days=1)
+    engine.set_blackout([{"from": after.isoformat(), "to": after.isoformat()}])
+    r = repo.active_runs(cid)[0]
+    # the queue was slow (long uploads, FloodWait): the post of the evening is still waiting after midnight
+    repo.update_run(r.id, planned_at=datetime.combine(day, time(23, 50)))
+    clock.t = datetime.combine(after, time(0, 5))
+    assert run(engine.tick()) is None and not gw.sent
+    moved = repo.run(r.id)
+    assert moved.status == "skipped" or dt_parse(moved.planned_at).date() > after

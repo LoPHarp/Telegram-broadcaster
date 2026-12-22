@@ -59,7 +59,7 @@ class JournalPart(Signals):
         if r.status == "sent" and r.note == "delete_failed":
             err = self.t("err_delete_failed")
         if r.status == "skipped":
-            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip",
+            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip", "blocked_skip": "note_blocked_skip",
                           "manual": "note_manual_skip"}.get(r.note or "", "note_missed_skip"))
         extra = []
         if r.status == "sent" and r.views is not None and views:
@@ -152,6 +152,8 @@ class JournalPart(Signals):
                 note = self.t("note_missed")
             elif r.note == "daily_limit":
                 note = self.t("note_daily_limit")
+            elif r.note == "blocked_day":
+                note = self.t("note_blocked_day")
             elif r.note == "send_now":
                 note = self.t("note_send_now")
             own = detailed and self.content.has_own(ch.id)
@@ -278,7 +280,11 @@ class JournalPart(Signals):
     # ------------------------------------------------------------------ «Опубликовать сейчас»
     @Slot(int)
     def sendNow(self, run_id):
-        if self.engine.send_now(run_id):
+        lim = self.engine.daily_limit()
+        if lim and self.engine.sent_on(self.engine.now().date()) >= lim:
+            # the engine would move it to another day: say so instead, and leave the post where it was
+            self.toast.emit(self.t("send_now_limit", lim), "error")
+        elif self.engine.send_now(run_id):
             self.toast.emit(self.t("send_now_queued" if self.engine.enabled else "send_now_off"), "info")
         self.refresh_all()
 

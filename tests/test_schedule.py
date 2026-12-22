@@ -108,3 +108,15 @@ def test_find_free_respects_everything():
     assert t == datetime(2026, 12, 7, 20, 58)
     t = find_free(datetime(2026, 12, 7, 21, 5), busy, 3, time(7), time(21), same, 2)
     assert t == datetime(2026, 12, 8, 10, 0)
+
+
+def test_a_long_queue_steps_over_a_blocked_day_inside_the_cycle():
+    """Tue and Sat posting, Thursday blocked: a queue of many chats that starts on Tuesday night ran on into
+    Thursday, because everything before the cycle's end was left as it was."""
+    from datetime import date, datetime, time, timedelta
+    from rassylka.schedule import Schedule, keep_inside
+    thu = date(2026, 12, 10)
+    s = Schedule(cycle_start=date(2026, 12, 7), weekdays=[1, 5], skip_dates=frozenset({thu}))
+    times = [datetime.combine(thu, time(0, 2)) - timedelta(minutes=10), datetime.combine(thu, time(0, 2))]
+    out = keep_inside(s, times, [], 5, after=datetime(2026, 12, 12, 16, 0))
+    assert out[0] == times[0] and out[1].date() == thu + timedelta(days=1)

@@ -393,7 +393,9 @@ class Simulation:
         blocked = self.engine.blackout_dates()
         for r in runs:
             if r.status == "sent" and dt_parse(r.sent_at).date() in blocked and r.note not in ("send_now",) \
-                    and not r.original_planned_at:
+                    and not r.original_planned_at \
+                    and dt_parse(r.sent_at) - dt_parse(r.sent_at).replace(hour=0, minute=0, second=0) > timedelta(minutes=15):
+                # (the first minutes of the day are a post whose upload started before midnight)
                 rep.violations.append(f"publication {r.id} went out on a blocked day {r.sent_at}")
         # every chat that can post has its next publication planned
         for c in repo.channels():

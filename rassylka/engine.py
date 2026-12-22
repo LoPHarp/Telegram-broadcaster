@@ -539,24 +539,43 @@ class Engine(Rearrange):
         return row.n if row else 0
 
     def _hold_for_limit(self, due, now) -> bool:
-        """Today's limit is used up: the due posts move to the next day that still has room (inside active hours,
-        with the pause). A post that would come too close to the chat's next one is skipped, as with missed posts."""
+        """Today's limit is used up: the due posts move to the next day that still has room."""
         lim = self.daily_limit()
         if not lim or self.sent_on(now.date()) < lim:
             return False
+        log.info("daily limit %s reached", lim)
+        self._move_to_later_day(due, due, now, lim, "daily_limit", "limit_skip")
+        return True
+
+    def _hold_for_blocked_day(self, due, now) -> bool:
+        """A queue that ran late (long uploads, FloodWait, the pause between many chats) must not carry on into a
+        «запретный день». What the user sent or placed there by hand still goes."""
+        blocked = self.blackout_dates()
+        if now.date() not in blocked:
+            return False
+        late = [r for r in due if r.note != "send_now" and not r.partial and dt_parse(r.planned_at).date() != now.date()]
+        if not late:
+            return False
+        self._move_to_later_day(late, due, now, 0, "blocked_day", "blocked_skip")
+        return True
+
+    def _move_to_later_day(self, posts, due, now, lim, note, skip_note):
+        """Each of these due posts goes to the next day that is not blocked (and has room under the limit), inside
+        active hours and with the pause. One that would come too close to the chat's next post is skipped, as with
+        missed posts."""
         skip = self.blackout_dates()
         a_from, a_to = self.active_hours()
         lo, _ = self.gap()
         ids = {r.id for r in due}
         busy = [dt_parse(r.planned_at) for r in self.repo.active_runs() if r.id not in ids]
-        for r in sorted(due, key=lambda r: r.planned_at):
+        for r in sorted(posts, key=lambda r: r.planned_at):
             ch = self.repo.channel(r.channel_id)
             if ch is None:
                 continue
             orig = self._ref_time(r)
             day, t = now.date() + timedelta(days=1), None
             for _ in range(30):  # the first day with room: planned posts of that day count against its limit
-                if day not in skip and sum(1 for b in busy if b.date() == day) < lim:
+                if day not in skip and (not lim or sum(1 for b in busy if b.date() == day) < lim):
                     t = find_free(datetime.combine(day, time()), busy, lo, a_from, a_to, skip_dates=skip)
                     break
                 day += timedelta(days=1)
@@ -564,15 +583,14 @@ class Engine(Rearrange):
             n0 = cycle_index(s, orig.date())
             nxt = next((w for w in (window_start(s, n0 + k) for k in range(1, 400)) if w is not None), None)
             if t is None or (nxt is not None and nxt - t < TOO_CLOSE):
-                self._skip(r, "limit_skip", orig)
-                log.info("run %s: daily limit %s reached, skipped (the chat's next post is close)", r.id, lim)
+                self._skip(r, skip_note, orig)
+                log.info("run %s: %s, skipped (the chat's next post is close)", r.id, note)
                 continue
             busy.append(t)
-            self.repo.update_run(r.id, planned_at=t, status="rescheduled", original_planned_at=orig, note="daily_limit")
-            log.info("run %s: daily limit %s reached, moved to %s", r.id, lim, t)
+            self.repo.update_run(r.id, planned_at=t, status="rescheduled", original_planned_at=orig, note=note)
+            log.info("run %s: %s, moved to %s", r.id, note, t)
         self.ensure_planned()
         self.notify("runs")
-        return True
 
     async def tick(self) -> int | None:
         """Sends at most one due publication. Returns run id or None."""
@@ -597,6 +615,8 @@ class Engine(Rearrange):
             return None
         # a post half in the chat (the album went, the text did not) is finished before the next chat's post
         due.sort(key=lambda r: (not r.partial, r.planned_at))
+        if self._hold_for_blocked_day(due, now):
+            return None
         if not due[0].partial and self._hold_for_limit(due, now):
             return None
         run = due[0]

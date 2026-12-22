@@ -217,7 +217,7 @@ def keep_inside(s: Schedule, times: list[datetime], busy: list[datetime], gap_mi
     taken = Busy(busy)
     out: list[datetime] = []
     for t in times:
-        if after is not None and t <= after:
+        if after is not None and t <= after and t.date() not in s.skip_dates:
             out.append(t)
             taken.add(t)
             continue
