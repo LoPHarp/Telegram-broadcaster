@@ -403,3 +403,27 @@ def test_password_protection_waits_for_the_sender_and_holds_new_sends(bk, monkey
 
     asyncio.run(go())
     assert seen == [("protect", True, False)] and not bk.engine.hold
+
+
+BIG_ID = -1001000000007          # «Аренда Кипр» among the demo dialogs: ids of channels and supergroups are long
+
+
+def test_a_ticked_chat_with_a_long_id_is_added(bk):
+    """The id was cut to 32 bits on the way from the window, so the ticked chat was silently not added."""
+    from PySide6.QtQml import QJSEngine
+
+    async def go():
+        bk.openAddDialog()
+        for _ in range(100):
+            if not bk.dialogsLoading:
+                break
+            await asyncio.sleep(0.05)
+        js = QJSEngine()
+        QJSEngine.setObjectOwnership(bk, QJSEngine.ObjectOwnership.CppOwnership)
+        js.globalObject().setProperty("backend", js.newQObject(bk))
+        result = js.evaluate(f"backend.toggleDialog({BIG_ID})")   # exactly how the window calls it
+        assert not result.isError(), result.toString()
+        bk.confirmAdd()
+
+    asyncio.run(go())
+    assert bk.repo.channel_by_peer(BIG_ID) is not None

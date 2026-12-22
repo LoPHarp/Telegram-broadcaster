@@ -198,7 +198,7 @@ class ChannelsPart(Signals):
         self._dlg_search = q
         self.refresh_dialog_rows()
 
-    @Slot(int)
+    @Slot("qlonglong")  # a Telegram chat id (-100…) does not fit a 32-bit int
     def toggleDialog(self, peer):
         if peer in self._dlg_checked:
             self._dlg_checked.discard(peer)
