@@ -26,6 +26,9 @@ Item {
         implicitHeight: 26; implicitWidth: cr.implicitWidth + 18; radius: 13
         color: cm.containsMouse ? Theme.hover : "transparent"
         border.color: danger ? Theme.error : Theme.accent
+        scale: cm.pressed ? 0.95 : cm.containsMouse ? 1.04 : 1
+        Behavior on scale { NumberAnimation { duration: Theme.d(100); easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: Theme.d(120) } }
         Row { id: cr; anchors.centerIn: parent; spacing: 5
             Icon { visible: chip.icon !== ""; name: chip.icon; size: 12; stroke: 2; color: chip.danger ? Theme.errorText : Theme.tgLink; anchors.verticalCenter: parent.verticalCenter }
             Text { text: chip.text; color: chip.danger ? Theme.errorText : Theme.tgLink; font.pixelSize: Theme.fsSmall; font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter } }

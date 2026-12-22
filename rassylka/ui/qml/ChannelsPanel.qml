@@ -81,6 +81,7 @@ Rectangle {
                 Text { anchors.right: parent.right; anchors.rightMargin: 10; y: 4; height: 22; verticalAlignment: Text.AlignVCenter
                        text: sec.kind === "channel" ? backend.channelStats.channels : backend.channelStats.groups
                        color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+                HoverGlow {}
                 MouseArea { anchors.fill: parent; onClicked: { var c = Object.assign({}, root.collapsed); c[sec.kind] = !c[sec.kind]; root.collapsed = c } }
             }
             delegate: ChannelRow {

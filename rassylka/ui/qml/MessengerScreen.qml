@@ -189,6 +189,7 @@ Item {
                             Layout.fillWidth: true; Layout.preferredHeight: Math.round(52 * Theme.grow); Layout.leftMargin: 10; Layout.rightMargin: 10; spacing: 2
                             Rectangle { implicitWidth: 38; implicitHeight: 38; radius: 19; color: "transparent"; border.color: root.page === "account" ? Theme.accent : "transparent"; border.width: 2
                                         Avatar { size: 30; anchors.centerIn: parent; source: backend.me.avatar || ""; initials: (backend.me.initials || "?").charAt(0); color: "#4A5568" }
+                                        HoverGlow { radius: 19 }
                                         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.go("account") } }
                             Item { Layout.fillWidth: true }
                             IconBtn { icon: "calendar"; size: 34; iconSize: 18; tip: backend.s.pt_calendar; active: root.page === "calendar"; onClicked: root.go("calendar") }

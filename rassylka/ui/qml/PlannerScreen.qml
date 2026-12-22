@@ -142,6 +142,7 @@ Item {
                         Rectangle {
                             implicitHeight: 30; implicitWidth: 34; radius: Theme.radius; color: Theme.bg; border.color: Theme.border
                             Icon { anchors.centerIn: parent; name: "search"; size: 14; stroke: 2; color: Theme.text2 }
+                            HoverGlow { radius: Theme.radius }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.act.palette() }
                             Tip { shown: false; text: "" }
                         }
@@ -161,6 +162,7 @@ Item {
                             implicitWidth: 32; implicitHeight: 32; radius: 16; color: "transparent"
                             border.color: root.tab === "account" ? Theme.accent : "transparent"; border.width: 2
                             Avatar { size: 26; anchors.centerIn: parent; source: backend.me.avatar || ""; initials: (backend.me.initials || "?").charAt(0); color: "#4A5568" }
+                            HoverGlow { radius: 16 }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.go(root.tab === "account" ? "plan" : "account") }
                         }
                     }

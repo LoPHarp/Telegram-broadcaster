@@ -38,6 +38,7 @@ Item {
                         Text { id: bc; anchors.centerIn: parent; text: tb.count; font.pixelSize: Theme.fsSmall; font.family: Theme.font
                                color: tb.badge ? Theme.errorBadgeText : Theme.text2 } } }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent; visible: tb.cur }
+        HoverGlow { radius: 4 }
         MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.tab = tb.idx }
     }
 

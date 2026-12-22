@@ -30,6 +30,7 @@ Rectangle {
             Icon { name: "down"; size: 10; stroke: 2.6; rotation: root.open[sh.key] ? 0 : -90; anchors.verticalCenter: parent.verticalCenter }
             Text { text: sh.title; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter }
         }
+        HoverGlow {}
         MouseArea { anchors.fill: parent; onClicked: root.toggle(sh.key) }
         Item { id: ex; anchors.right: parent.right; anchors.rightMargin: 8; height: parent.height; width: childrenRect.width }
     }

@@ -144,6 +144,7 @@ Item {
                                 Text { text: backend.botEnabled ? backend.s.tb_bot_on : backend.s.tb_bot_off
                                        color: backend.botEnabled ? Theme.ok : Theme.warn; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
                             }
+                            HoverGlow { visible: root.compact; radius: 8 }
                             MouseArea { visible: root.compact; anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: backend.toggleBot() }
                             Tip { shown: false; text: "" }
                         }

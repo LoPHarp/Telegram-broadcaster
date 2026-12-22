@@ -13,6 +13,8 @@ Item {
     implicitHeight: Theme.ctlH
     implicitWidth: row.implicitWidth + (compact && icon !== "" ? 16 : 22)
     opacity: enabled ? 1 : 0.45
+    scale: ma.pressed ? 0.96 : 1
+    Behavior on scale { NumberAnimation { duration: Theme.d(90); easing.type: Easing.OutCubic } }
 
     Rectangle {
         anchors.fill: parent
@@ -21,7 +23,8 @@ Item {
              : root.kind === "ghost" ? (ma.pressed ? Theme.borderStrong : ma.containsMouse ? Theme.hover : "transparent")
              : (ma.pressed ? Theme.borderStrong : ma.containsMouse ? Theme.hover : Theme.panel)
         border.width: root.kind === "ghost" || root.kind === "primary" ? 0 : 1
-        border.color: root.kind === "danger" ? Theme.error : Theme.borderStrong
+        border.color: root.kind === "danger" ? Theme.error : ma.containsMouse && root.enabled ? Theme.accent : Theme.borderStrong
+        Behavior on border.color { ColorAnimation { duration: Theme.d(120) } }
         Behavior on color { ColorAnimation { duration: Theme.d(120) } }
     }
     Row {
