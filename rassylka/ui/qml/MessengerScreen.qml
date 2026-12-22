@@ -22,6 +22,7 @@ Item {
     readonly property int chatId: backend.activeTab.indexOf("ch:") === 0 ? parseInt(backend.activeTab.substring(3)) : 0
     readonly property bool stepPage: page === "ads" || page === "schedule"
 
+    Component.onDestruction: backend.setSearch("")
     function reroll() {
         if (page === "schedule" && steps.props.diceReady) steps.props.rollDice()
         else backend.reroll()

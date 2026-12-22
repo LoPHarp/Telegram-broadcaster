@@ -42,6 +42,7 @@ Item {
     property int dragCid: 0
     property string dragDay: ""
     property int rowsShown: 0
+    Component.onDestruction: backend.setSearch("")
 
     Rectangle { anchors.fill: parent; color: Theme.panel; radius: 10; border.color: Theme.islandBorder }
     ColumnLayout {
@@ -53,8 +54,8 @@ Item {
             Row {
                 anchors.fill: parent
                 Item { width: root.nameW; height: parent.height
-                       Text { x: 14; anchors.verticalCenter: parent.verticalCenter; text: backend.s.col_chat + "  " + root.rowsShown
-                              color: Theme.text2; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; font.family: Theme.font } }
+                       Field { x: 10; width: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; icon: "search"
+                               placeholderText: backend.s.search + " · " + root.rowsShown; onTextChanged: backend.setSearch(text) } }
                 Repeater {
                     model: root.days
                     Item {

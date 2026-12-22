@@ -121,6 +121,8 @@ Item {
                             Text { visible: rw.editable && !!rw.d.rule; width: parent.width; elide: Text.ElideRight
                                    text: rw.d.rule || ""; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.family: Theme.font } }
                         Row { id: actions; spacing: 4; anchors.verticalCenter: parent.verticalCenter
+                            IconBtn { visible: rw.editable && rw.canAct; enabled: rw.d.canDice === true; icon: "dice"; size: 24; iconSize: 13; framed: true
+                                      tip: backend.s.dice_one; onClicked: { root.hold(); backend.rerollRun(rw.d.id) } }
                             IconBtn { visible: rw.canAct; icon: "play"; size: 24; iconSize: 12; framed: true; tip: backend.s.send_now; onClicked: rw.sendNow() }
                             IconBtn { visible: rw.canAct; icon: "skip"; size: 24; iconSize: 12; framed: true; tip: backend.s.ov_skip
                                       onClicked: backend.skipRun(rw.d.id) }

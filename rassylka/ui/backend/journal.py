@@ -162,7 +162,8 @@ class JournalPart(Signals):
                        "countdown": self._countdown(t), "status": r.status, "statusText": self.t(f"st_{r.status}"),
                        "note": note, "details": details, "iso": t.isoformat(timespec="minutes"),
                        "time": t.strftime("%H:%M"), "dayIso": t.date().isoformat(),
-                       "dayText": self._when_long(t).split(" · ")[0], "rule": self._days_rule(ch)})
+                       "dayText": self._when_long(t).split(" · ")[0], "rule": self._days_rule(ch),
+                       "canDice": self.engine.can_reroll_run(r)})
         done = self.repo.q("SELECT * FROM run WHERE status IN ('sent','error','skipped')"
                            " ORDER BY COALESCE(sent_at, planned_at) DESC LIMIT 300")
         nvar = {c.id: len(self.content.send_variants(c.id)) for c in chans.values()}
@@ -217,7 +218,8 @@ class JournalPart(Signals):
                 "dayIso": t.date().isoformat(), "time": t.strftime("%H:%M"), "when": self._when_long(t),
                 "status": r.status, "statusText": self.t(f"st_{r.status}"), "errorText": "", "link": "",
                 "views": -1, "viewsText": "", "variant": variant if variant is not None else 0, "extra": "",
-                "countdown": self._countdown(t), "details": self._countdown(t), **self._chat_fields(cid)}
+                "countdown": self._countdown(t), "details": self._countdown(t), "canDice": self.engine.can_reroll_run(r),
+                **self._chat_fields(cid)}
 
     @Slot(int, int, result="QVariantList")
     def chatRuns(self, cid, limit):

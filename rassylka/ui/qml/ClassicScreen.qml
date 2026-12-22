@@ -202,7 +202,8 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.max(110, Math.min(root.jH, root.height - 420))
                         JournalDock { id: journal; anchors.fill: parent; onCloseRequested: backend.setLayout("journalOn", false)
-                                      onSendNowRequested: (id, ch) => root.act.sendNow(id, ch) }
+                                      onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
+                                      onEditQueueRequested: queueDlg.open() }
                         Splitter { vertical: true; anchors.top: parent.top; anchors.topMargin: -6; height: 6; width: parent.width
                                    onMoved: (d) => root.jH = Math.max(110, Math.min(root.height - 420, root.jH - d))
                                    onReleased: backend.setLayout("journalH", Math.round(root.jH)) }
@@ -216,6 +217,30 @@ Item {
             Layout.fillWidth: true
             onErrorsClicked: { if (!backend.layout.journalOn) backend.setLayout("journalOn", true); journal.tab = 2 }
             onSettingsClicked: (sec) => { backend.activateTab("settings"); settingsPage.section = sec }
+        }
+    }
+
+    // moving, swapping, skipping and «раскидать»: the same table the other layouts have
+    ModalPopup {
+        id: queueDlg
+        width: Math.min(1180, (parent ? parent.width / Theme.zoom : 1280) - 60)
+        height: Math.min(720, (parent ? parent.height / Theme.zoom : 760) - 60)
+        contentItem: ColumnLayout {
+            spacing: 0
+            RowLayout {
+                Layout.fillWidth: true; Layout.preferredHeight: 38; Layout.leftMargin: 14; Layout.rightMargin: 8
+                Text { text: backend.s.queue_edit; color: Theme.text; font.pixelSize: Theme.fsText; font.weight: Font.DemiBold; font.family: Theme.font }
+                Item { Layout.fillWidth: true }
+                IconBtn { icon: "close"; iconSize: 12; tip: backend.s.close; onClicked: queueDlg.close() }
+            }
+            SpreadBar { Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 6 }
+            JournalPage {
+                Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 12; Layout.topMargin: 0
+                onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
+                onSpreadRequested: backend.startSpread()
+                onCalendarRequested: { queueDlg.close(); backend.activateTab("calendar") }
+                onExportRequested: root.act.exportJournal()
+            }
         }
     }
 }

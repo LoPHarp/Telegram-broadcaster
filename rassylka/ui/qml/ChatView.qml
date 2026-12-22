@@ -128,6 +128,7 @@ Item {
                                     Chip { icon: "play"; text: backend.s.send_now; onClicked: root.act.sendNow(dl.r.id, backend.selectedTitle) }
                                     Chip { icon: "left"; text: backend.s.jr_day_prev; onClicked: backend.stepRunDay(dl.r.id, -1) }
                                     Chip { icon: "right"; text: backend.s.jr_day_next; onClicked: backend.stepRunDay(dl.r.id, 1) }
+                                    Chip { visible: dl.r.canDice === true; icon: "dice"; text: backend.s.reroll_time; onClicked: backend.rerollRun(dl.r.id) }
                                     Chip { text: "−5"; onClicked: backend.shiftRun(dl.r.id, -5) }
                                     Chip { text: "+5"; onClicked: backend.shiftRun(dl.r.id, 5) }
                                     Chip { icon: "skip"; text: backend.s.ov_skip; onClicked: backend.skipRun(dl.r.id) } }
