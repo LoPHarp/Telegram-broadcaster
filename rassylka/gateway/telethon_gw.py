@@ -6,7 +6,9 @@ import datetime as _dt
 import errno
 import functools
 import logging
+import os
 import socket
+import tempfile
 
 from telethon import TelegramClient, utils
 from telethon import errors as te
@@ -96,6 +98,21 @@ def _mapped(fn):
                 raise
             raise mapped from e
     return wrapper
+
+
+def photo_path(path: str, folder: str) -> str:
+    """Telethon sends only .jpg / .png as photos: other pictures are turned into a JPEG copy in `folder`."""
+    if utils.is_image(path):
+        return path
+    from PIL import Image
+    out = os.path.join(folder, os.path.splitext(os.path.basename(path))[0] + ".jpg")
+    os.makedirs(folder, exist_ok=True)
+    with Image.open(path) as im:
+        im = im.convert("RGBA")
+        flat = Image.new("RGB", im.size, "white")  # JPEG has no transparency
+        flat.paste(im, mask=im.getchannel("A"))
+        flat.save(out, "JPEG", quality=92)
+    return out
 
 
 def _can_post(entity) -> str | None:
@@ -249,10 +266,13 @@ class TelethonGateway(TelegramGateway):
     async def send_album(self, peer_id, files: list[MediaFile], caption):
         peer = await self._peer(peer_id)
         docs = all(f.kind == "document" for f in files)
-        paths = [f.path for f in files]
-        res = await self.client.send_file(
-            peer, paths if len(paths) > 1 else paths[0], caption=to_tg_html(caption or ""), parse_mode="html",
-            force_document=docs, supports_streaming=True)
+        with tempfile.TemporaryDirectory(prefix="rassylka-send-") as tmp:
+            # a folder per file: two pictures may share a name (a.webp, a.bmp)
+            paths = [photo_path(f.path, os.path.join(tmp, str(i))) if f.kind == "photo" else f.path
+                     for i, f in enumerate(files)]
+            res = await self.client.send_file(
+                peer, paths if len(paths) > 1 else paths[0], caption=to_tg_html(caption or ""), parse_mode="html",
+                force_document=docs, supports_streaming=True)
         msgs = res if isinstance(res, list) else [res]
         return [m.id for m in msgs]
 

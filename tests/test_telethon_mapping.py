@@ -63,3 +63,19 @@ def test_gateway_constructs_without_network(tmp_path):
     gw = TelethonGateway(str(tmp_path / "s"), 1, "x" * 32)
     assert gw.message_link(-1001234567890, 5) == "https://t.me/c/1234567890/5"
     assert gw.message_link(-100123, 5, "mychan") == "https://t.me/mychan/5"
+
+
+@pytest.mark.parametrize("ext", [".webp", ".bmp", ".jpg", ".png"])
+def test_every_picture_shown_as_a_photo_is_one_telethon_sends_as_a_photo(tmp_path, ext):
+    """Telethon takes only .jpg/.png for photos: a .webp or .bmp went out as a file (or broke the album)."""
+    from PIL import Image
+    from telethon import utils
+
+    from rassylka.gateway.telethon_gw import photo_path
+
+    src = tmp_path / f"a{ext}"
+    Image.new("RGB", (40, 30), "red").save(src)
+    out = photo_path(str(src), str(tmp_path / "out"))
+    assert utils.is_image(out)
+    with Image.open(out) as im:
+        assert im.size == (40, 30)
