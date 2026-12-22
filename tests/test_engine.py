@@ -1,9 +1,12 @@
 """п.6.3 planning, п.8 queue, п.9 errors, п.10 missed — on the fake gateway."""
 import asyncio
+import random
 from datetime import datetime, time, timedelta
 
 from rassylka import errors
 from rassylka.db import dt_parse, ids_parse
+from rassylka.engine import Engine
+from rassylka.gateway.fake import FakeGateway
 from rassylka.schedule import Schedule
 from tests.conftest import add_channels
 
@@ -501,3 +504,20 @@ def test_publish_now_with_posting_off_waits(engine, repo, content, clock, gw):
     engine.set_bot_enabled(False)
     assert engine.send_now(repo.active_runs(cid)[0].id)
     assert run(engine.tick()) is None and gw.sent == []
+
+
+def test_new_chat_does_not_follow_a_post_moved_by_hand_off_the_schedule(repo, content, clock):
+    """A post moved by hand to another day must not drag the chats added later onto that day."""
+    content.set_global_text("x")
+    eng = Engine(repo, content, FakeGateway(), now=clock, rng=random.Random(3))
+    a = repo.add_channel(-1001, "A", "group", 1)
+    eng.ensure_planned()
+    s = eng.global_schedule()[1]
+    moved = clock().replace(hour=23, minute=30)                      # tonight: not a schedule day, not active hours
+    assert moved.weekday() not in s.weekdays
+    repo.update_run(repo.active_runs(a)[0].id, planned_at=moved.isoformat(timespec="seconds"))
+    b = repo.add_channel(-1002, "B", "group", 1)
+    eng.ensure_planned()
+    t = dt_parse(repo.active_runs(b)[0].planned_at)
+    assert t.weekday() in s.weekdays, t
+    assert 7 <= t.hour < 21, t

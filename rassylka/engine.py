@@ -15,7 +15,7 @@ from .db import Repo, dt_parse, dt_str, ids_parse, schedule_from_row, t_parse
 from .gateway.base import SAVED, TelegramGateway
 from .posting import check, send_post
 from .rearrange import Rearrange
-from .schedule import (Busy, Schedule, candidate_days, cycle_index, default_schedule, find_free, group_fits,
+from .schedule import (Busy, Schedule, candidate_days, cycle_index, default_schedule, find_free, group_fits, is_active,
                        is_free, keep_inside, next_active, pick_time, plan_group, window_end, window_intervals, window_start)
 
 log = logging.getLogger(__name__)
@@ -211,6 +211,11 @@ class Engine(Rearrange):
                 self.rng.shuffle(chs)
                 existing = [dt_parse(r.planned_at) for r in self.repo.active_runs()
                             if r.channel_id in common_ids and cycle_index(s, self._ref_time(r).date()) == n]
+                # the queue goes on after posts that stand in their place: one moved by hand to an earlier day or
+                # outside the active hours would drag the new chats there with it (it still counts as busy time)
+                opens = window_intervals(s, n)
+                existing = [t for t in existing if opens and t >= opens[0][0]
+                            and (s.active is None or not s.random_time or is_active(t, *s.active))]
                 busy = self.busy_times()
                 if existing:
                     times, t = [], max(existing)
