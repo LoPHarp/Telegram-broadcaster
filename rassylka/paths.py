@@ -16,6 +16,12 @@ def data_dir() -> Path:
     else:
         p = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / APP_DIR_NAME.lower()
     p.mkdir(parents=True, exist_ok=True)
+    if sys.platform != "win32":     # telegram.session lies here: whoever reads it can write as the user
+        try:
+            if p.stat().st_mode & 0o077:
+                p.chmod(0o700)
+        except OSError:             # a disk without permissions, somebody else's folder
+            pass
     return p
 
 
