@@ -27,6 +27,11 @@ def qml(js):
     if e.hasError():
         warnings.append(e.error().toString())
 
+def value(js):
+    e = QQmlExpression(QQmlEngine.contextForObject(app.window), app.window, js)
+    v = e.evaluate()
+    return v[0] if isinstance(v, tuple) else v
+
 def walk(item):
     if not item.isVisible() or item.opacity() == 0:
         return
@@ -77,6 +82,21 @@ async def scenario():
         # the demo announces a switched-off chat in a dialog of its own: close it, as a person would
         QTimer.singleShot(0, lambda: QTest.keyClick(app.window, Qt.Key_Escape))
         await asyncio.sleep(0.5)
+        # «Готово» in the schedule: the calendar opens on the right month and the planned days light up as the letters land
+        b.activateTab("general")
+        qml("mainScreen.goto('schedule')")
+        await asyncio.sleep(0.6)
+        done = find(text=b.s["pt_done"], kind="primary")
+        assert len(done) == 1, f"{variant}: {len(done)} «done» buttons"
+        planned = b.plannedPosts()
+        assert planned["days"] and planned["runs"]
+        await click(done[0])
+        assert b._active == "calendar", f"{variant}: the calendar did not open"
+        await asyncio.sleep(2.6)
+        cal = value("mainScreen.bigCalendar")
+        shown = {c["date"] for c in b.bigCalendar["cells"] if c["inMonth"]}
+        here = value("mainScreen.bigCalendar.here.join()").split(",")
+        assert cal.isVisible() and here and set(here) == shown & set(planned["days"]), f"{variant}: {here}"
         # to the place with the queue, then the dice of one post
         if variant != "classic":
             qml("mainScreen.goto('journal')")

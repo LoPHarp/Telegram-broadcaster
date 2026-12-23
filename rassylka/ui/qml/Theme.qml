@@ -75,6 +75,10 @@ QtObject {
     property string font: "sans-serif"
     property string mono: "monospace"
     property bool autoSimple: false
+    property bool hidpi: false     // the screen shows more than one dot per pixel
+    // the software renderer does not clip line icons (Shape) in a scrolled list: a layer cuts them at the edge, but on
+    // a high-density screen it draws such a layer black, and there an icon past the edge is the lesser evil
+    readonly property bool softLayer: !shaders && !hidpi
     property bool shaders: true   // false on the software renderer → no MultiEffect anywhere
     property string animSetting: "full"
 

@@ -13,6 +13,7 @@ Rectangle {
     readonly property bool showPublication: publicationSection && sel.has === true
     property var open: ({ pub: true, sched: true })
     signal backRequested()
+    signal doneRequested(var button)
     property bool more: false
     readonly property bool diceReady: sc.canReroll === true && !sc.needSelect && open.sched
     function rollDice() { dice.roll() }
@@ -92,7 +93,7 @@ Rectangle {
             contentHeight: body.implicitHeight
             clip: true
             // the software renderer does not clip line icons (Shape): a layer cuts everything at the edge
-            layer.enabled: !Theme.shaders
+            layer.enabled: Theme.softLayer
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar { width: 6 }
             Rectangle { width: parent.width; height: Math.max(body.implicitHeight, propsFlick.height); color: Theme.panel }
@@ -342,6 +343,9 @@ Rectangle {
             Rectangle { width: parent.width; height: 1; color: Theme.line }
             Btn { anchors.left: parent.left; anchors.leftMargin: 12; anchors.verticalCenter: parent.verticalCenter
                   icon: "back"; implicitHeight: 32; text: backend.s.step_back; onClicked: root.backRequested() }
+            Btn { anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter
+                  visible: root.publicationSection          // the other layouts have «Готово» in their bottom bar
+                  kind: "primary"; icon: "check"; implicitHeight: 32; text: backend.s.pt_done; onClicked: root.doneRequested(this) }
         }
     }
 }

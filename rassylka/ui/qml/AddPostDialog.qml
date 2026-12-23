@@ -83,7 +83,7 @@ ModalPopup {
                     Layout.fillWidth: true; Layout.preferredHeight: Math.min(contentHeight, d.choice === -2 ? 122 : 268)
                     Behavior on Layout.preferredHeight { NumberAnimation { duration: Theme.d(180); easing.type: Easing.OutCubic } }
                     clip: true; spacing: 6; boundsBehavior: Flickable.StopAtBounds
-                    layer.enabled: !Theme.shaders
+                    layer.enabled: Theme.softLayer
                     ScrollBar.vertical: ScrollBar { width: 6 }
                     // the chosen one stays in sight while the list gets shorter
                     onHeightChanged: { var c = d.choice; for (var i = 0; i < d.choices.length; ++i) if (d.choices[i].key === c) positionViewAtIndex(i, ListView.Contain) }

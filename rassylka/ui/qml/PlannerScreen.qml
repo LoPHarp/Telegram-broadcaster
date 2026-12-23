@@ -8,6 +8,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property var act
+    property alias menuBar: menuBar
+    property alias bigCalendar: bigCal
     property string tab: "plan"                 // plan | ads | stats | settings | account
     property string view: "week"                // week | month | list
     property string weekStart: mondayOf(new Date())
@@ -105,7 +107,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-        MenuBarX { Layout.fillWidth: true; act: root.act; classic: false }
+        MenuBarX { id: menuBar; Layout.fillWidth: true; act: root.act; classic: false }
 
         Item {
             id: body
@@ -229,7 +231,7 @@ Item {
                                     onChatPicked: (cid) => { root.runId = 0; backend.openChannel(cid) }
                                 }
                                 Card { anchors.fill: parent; visible: root.view === "month"; clip: true
-                                       BigCalendarPage { anchors.fill: parent; anchors.margins: 1; visible: parent.visible } }
+                                       BigCalendarPage { id: bigCal; anchors.fill: parent; anchors.margins: 1; visible: parent.visible } }
                                 JournalPage {
                                     id: journalPage
                                     anchors.fill: parent
@@ -259,7 +261,6 @@ Item {
                         visible: root.tab === "ads"
                         act: root.act
                         title: root.chatId ? backend.selectedTitle : backend.s.tab_general
-                        onDone: root.go("plan")
                     }
                     Card { anchors.fill: parent; anchors.margins: 20; visible: root.tab === "stats"; clip: true
                            StatsPage { anchors.fill: parent; anchors.margins: 1; visible: parent.visible; onOpenChat: (id) => { backend.showChannel(id) } } }

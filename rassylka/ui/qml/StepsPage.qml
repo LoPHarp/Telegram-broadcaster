@@ -11,7 +11,6 @@ ColumnLayout {
     property string title: ""                    // whose announcement it is
     property alias editor: ads.editor
     property alias props: sched.props
-    signal done()
     signal backToStart()
     spacing: 0
 
@@ -62,7 +61,7 @@ ColumnLayout {
                   onClicked: root.act.applyAll() }
             Btn { visible: root.step === 1; text: "←  " + backend.s.step_back; implicitHeight: 32; onClicked: root.step = 0 }
             Btn { visible: root.step === 0; kind: "primary"; implicitHeight: 32; text: backend.s.step_next + "  →"; onClicked: root.step = 1 }
-            Btn { visible: root.step === 1; kind: "primary"; implicitHeight: 32; icon: "check"; text: backend.s.pt_done; onClicked: root.done() }
+            Btn { visible: root.step === 1; kind: "primary"; implicitHeight: 32; icon: "check"; text: backend.s.pt_done; onClicked: root.act.scheduleDone(this) }
         }
     }
 }

@@ -6,6 +6,7 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     property var act
+    property alias account: accPic
     property bool classic: true      // other layouts have no Channels / Journal panels to toggle
     implicitHeight: 30
     color: Theme.panel
@@ -119,7 +120,7 @@ Rectangle {
             Rectangle { anchors.fill: parent; radius: Theme.radius; color: accMenu.opened ? Theme.accentSoft : (accMa.containsMouse ? Theme.hover : "transparent") }
             Row {
                 id: accRow; anchors.centerIn: parent; spacing: 8
-                Avatar { size: 20; source: backend.me.avatar || ""; initials: (backend.me.initials || "?").charAt(0); color: "#4A5568"
+                Avatar { id: accPic; size: 20; source: backend.me.avatar || ""; initials: (backend.me.initials || "?").charAt(0); color: "#4A5568"
                          anchors.verticalCenter: parent.verticalCenter }
                 Text { text: backend.me.name || ""; color: Theme.textMenu; font.pixelSize: Theme.fs; font.family: Theme.font
                        anchors.verticalCenter: parent.verticalCenter }

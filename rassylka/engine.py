@@ -690,6 +690,7 @@ class Engine(Rearrange):
                      ", resumed" if done else "")
             self._pause_after_send(self.now())
             self.ensure_planned([ch.id])
+            self.notify("sent")
         except errors.FloodWait as e:
             log.warning("run %s: FloodWait %s s — the whole queue waits", run.id, e.seconds)
             # counted from the answer, not from the start: uploading a video may take minutes

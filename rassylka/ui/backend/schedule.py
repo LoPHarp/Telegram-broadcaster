@@ -225,6 +225,19 @@ class SchedulePart(Signals):
         self._big_month = date(self._big_month.year + m // 12, m % 12 + 1, 1)
         self.refresh_big_calendar()
 
+    @Slot(result="QVariantMap")
+    def plannedPosts(self):
+        """«Готово»: the posts the schedule on the screen has planned (of the open chat, or of all chats without a schedule
+        of their own) and their days; the big calendar turns to the month of the first."""
+        ids = {self._selected} if self._selected else self._target_ids(None)
+        runs = sorted((r for r in self.repo.regular_runs() if r.channel_id in ids and dt_parse(r.planned_at) >= self.engine.now()),
+                      key=lambda r: r.planned_at)
+        if runs:
+            self._big_month = dt_parse(runs[0].planned_at).date().replace(day=1)
+            self.refresh_big_calendar()
+        days = sorted({dt_parse(r.planned_at).date().isoformat() for r in runs})
+        return {"days": days, "runs": [r.id for r in runs]}
+
     @Property("QVariantMap", notify=Signals.bigCalendarChanged)
     def bigCalendar(self):
         return self._big_calendar
@@ -294,7 +307,7 @@ class SchedulePart(Signals):
                 if st in ("error", "skipped"):
                     err, extra = self._done_texts(r, 1, views=False)
                     why = " · ".join(x for x in [err] + extra if x)
-                rows.append({"time": t.strftime("%H:%M"), "channel": name, "status": st, "statusText": label, "why": why,
+                rows.append({"runId": r.id, "time": t.strftime("%H:%M"), "channel": name, "status": st, "statusText": label, "why": why,
                              **face(chans[r.channel_id])})
             cells.append({"day": d.day, "date": d.isoformat(), "inMonth": d.month == first.month,
                           "dayText": f"{d.day} {self.t('months_gen').split(',')[d.month - 1]}",

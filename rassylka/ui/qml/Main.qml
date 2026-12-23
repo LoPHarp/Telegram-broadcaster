@@ -17,6 +17,7 @@ ApplicationWindow {
     Binding { target: Theme; property: "mono"; value: appEnv.monoFamily }
     Binding { target: Theme; property: "autoSimple"; value: appEnv.autoSimpleAnimations }
     Binding { target: Theme; property: "shaders"; value: !appEnv.software }
+    Binding { target: Theme; property: "hidpi"; value: Screen.devicePixelRatio > 1 }
     Binding { target: Theme; property: "animSetting"; value: backend.settings.animations || "full" }
     Binding { target: Theme; property: "accent"; value: backend.settings.accent || "#2F6BEB" }
     Binding { target: Theme; property: "themeName"; value: backend.settings.theme || "dark" }
@@ -63,6 +64,14 @@ ApplicationWindow {
         readonly property bool canForward: win.navAhead.length > 0
         function back() { win.navGo(-1) }
         function forward() { win.navGo(1) }
+        // «Готово» in the schedule: the calendar opens, a letter flies from the button to every day with a planned post
+        function scheduleDone(button) {
+            var from = button.mapToItem(sky, button.width / 2, button.height / 2)
+            var p = backend.plannedPosts()
+            win.mainScreen.goto("calendar")
+            win.mainScreen.bigCalendar.show(p.days, p.runs)
+            sky.plan(from, p.days)
+        }
         function addChannels() { addDlg.open() }
         function checkChats() { checkDlg.start() }
         function sendNow(runId, channel) {
@@ -131,6 +140,7 @@ ApplicationWindow {
             } else win.shown = backend.screen
         }
         function onToast(text, kind) { toast.show(text, kind) }
+        function onPostSent() { if (win.visible && win.visibility !== Window.Minimized && win.shown === "main") sky.send() }
         function onOpenPage(page) { win.mainScreen.goto(page) }
         function onOpenSettings(section) { win.mainScreen.goto("settings"); win.mainScreen.settingsPage.section = section }
         function onNoticesChanged() { Qt.callLater(act.showNotices) }
@@ -254,6 +264,14 @@ ApplicationWindow {
         ]
     }
 
+    Drift { anchors.fill: parent; z: 10; on: win.active && win.shown === "main" && win.splashDone }
+    EnvelopeSky {
+        id: sky
+        anchors.fill: parent; z: 55
+        account: win.mainScreen ? win.mainScreen.menuBar.account : null
+        cellAt: function (iso) { return win.mainScreen.bigCalendar.cellOf(iso) }
+        onLanded: (iso) => win.mainScreen.bigCalendar.arrived(iso)
+    }
     Shatter {
         id: shatter
         anchors.fill: parent

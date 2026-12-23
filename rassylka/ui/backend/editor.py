@@ -308,6 +308,7 @@ class EditorPart(Signals):
         try:
             await self.engine.send_test(cid, self._variant)
             self.toast.emit(self.t("test_sent"), "info")
+            self.postSent.emit()
         except errors.SendError as e:
             self.toast.emit(self.t("test_failed", self._err_text(e.code, max(1, e.seconds // 60), str(e))), "error")
         except Exception as e:

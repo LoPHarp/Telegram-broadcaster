@@ -30,7 +30,27 @@ Rectangle {
         about = key
         flashRun += 1
     }
-    onVisibleChanged: if (!visible) { about = ""; day = -1 }
+    onVisibleChanged: if (!visible) { about = ""; day = -1; glowOff.stop(); glowDays = []; glowRuns = [] }
+    // the days and posts that were just planned: they glow for five seconds (after their letter has landed, if it flies)
+    property var glowDays: []
+    property var glowRuns: []
+    property var here: []              // days whose letter has landed
+    signal hit(string iso)
+    function show(days, runs) {
+        about = ""; day = -1
+        here = Theme.anim ? [] : days
+        glowRuns = runs; glowDays = days
+        glowOff.interval = Theme.anim ? 6400 : 5000
+        glowOff.restart()
+    }
+    function arrived(iso) { here = here.concat([iso]); hit(iso) }
+    function cellOf(iso) {
+        var cs = cal.cells || []
+        for (var i = 0; i < cs.length; ++i)
+            if (cs[i].date === iso && cs[i].inMonth) { var c = cellRep.itemAt(i); return c ? { item: c, x: 0, y: 0, w: c.width, h: c.height } : null }
+        return null
+    }
+    Timer { id: glowOff; onTriggered: { root.glowDays = []; root.glowRuns = [] } }
     Connections { target: backend; function onBigCalendarChanged() { if (!root.cal.cells) return; if (root.day >= root.cal.cells.length) root.day = -1 } }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 16
@@ -59,11 +79,13 @@ Rectangle {
                 anchors.top: head.bottom; width: parent.width; height: parent.height - head.height
                 columns: 7
                 Repeater {
+                    id: cellRep
                     model: root.cal.cells || []
                     delegate: Rectangle {
                         id: cell
                         width: grid.width / 7; height: grid.height / 6
                         readonly property var c: modelData
+                        readonly property bool glowing: root.glowDays.indexOf(c.date) >= 0 && root.here.indexOf(c.date) >= 0
                         // another month is plain black: no colours, no «may go out», nothing to read as a status
                         color: !c.inMonth ? Theme.outMonth : c.window ? Theme.cycleWindow : Theme.bg
                         border.color: Theme.lineInner
@@ -87,6 +109,7 @@ Rectangle {
                                 model: c.items
                                 Row {
                                     spacing: 4; width: parent.width; height: 16
+                                    readonly property bool fresh: cell.glowing && root.glowRuns.indexOf(modelData.runId) >= 0
                                     Rectangle { width: 7; height: 7; radius: 2; anchors.verticalCenter: parent.verticalCenter
                                                 color: modelData.status === "skipped" ? "transparent" : root.bc(modelData.status)
                                                 border.width: modelData.status === "skipped" ? 1.5 : 0; border.color: Theme.text2 }
@@ -94,10 +117,21 @@ Rectangle {
                                            anchors.verticalCenter: parent.verticalCenter }
                                     Avatar { size: 14; source: modelData.avatar || ""; initials: (modelData.initials || "?").charAt(0); color: modelData.color || "#4A5568"
                                              anchors.verticalCenter: parent.verticalCenter }
-                                    Text { text: modelData.channel; color: Theme.text; font.pixelSize: Theme.fsSmall; font.family: Theme.font
+                                    Text { text: modelData.channel; color: Theme.text; font.bold: parent.fresh; font.pixelSize: Theme.fsSmall; font.family: Theme.font
                                            anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; width: parent.width - tm.width - 37 }
                                 }
                             }
+                        }
+                        // planned a moment ago
+                        Rectangle {
+                            id: glow
+                            property real beat: 1
+                            anchors.fill: parent; anchors.margins: 1; radius: 3; color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.22); border.color: Theme.info; border.width: 2
+                            opacity: cell.glowing ? beat : 0
+                            Behavior on opacity { enabled: !beatAnim.running; NumberAnimation { duration: Theme.d(400) } }
+                            SequentialAnimation { id: beatAnim; running: cell.glowing && Theme.anim; loops: Animation.Infinite
+                                NumberAnimation { target: glow; property: "beat"; from: 1; to: 0.45; duration: 620; easing.type: Easing.InOutSine }
+                                NumberAnimation { target: glow; property: "beat"; to: 1; duration: 620; easing.type: Easing.InOutSine } }
                         }
                         Rectangle {
                             id: flash

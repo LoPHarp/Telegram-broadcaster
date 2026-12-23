@@ -35,7 +35,7 @@ Rectangle {
             readonly property int rowH: Math.round(26 * Theme.grow)
             Layout.preferredHeight: Math.min(3.5, count) * rowH
             clip: true; boundsBehavior: Flickable.StopAtBounds
-            layer.enabled: !Theme.shaders
+            layer.enabled: Theme.softLayer
             ScrollBar.vertical: ScrollBar { width: 6 }
             model: root.draft ? root.sp.items : []
             delegate: Row {

@@ -9,6 +9,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property var act
+    property alias menuBar: menuBar
+    property alias bigCalendar: bigCal
     property string page: "chat"                // chat | ads | schedule | journal | calendar | stats | settings | account
     property bool fav: false
     property bool infoOn: false
@@ -94,7 +96,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-        MenuBarX { Layout.fillWidth: true; act: root.act; classic: false }
+        MenuBarX { id: menuBar; Layout.fillWidth: true; act: root.act; classic: false }
 
         Item {
             id: body
@@ -241,7 +243,6 @@ Item {
                             act: root.act
                             showLibrary: false
                             title: ""
-                            onDone: root.go("chat")
                         }
                     }
                     // pages
@@ -270,7 +271,7 @@ Item {
                                 onExportRequested: root.act.exportJournal()
                             }
                             Card { anchors.fill: parent; anchors.margins: 18; visible: root.page === "calendar"; clip: true
-                                   BigCalendarPage { anchors.fill: parent; anchors.margins: 1; visible: parent.visible } }
+                                   BigCalendarPage { id: bigCal; anchors.fill: parent; anchors.margins: 1; visible: parent.visible } }
                             Card { anchors.fill: parent; anchors.margins: 18; visible: root.page === "stats"; clip: true
                                    StatsPage { anchors.fill: parent; anchors.margins: 1; visible: parent.visible; onOpenChat: (id) => { backend.showChannel(id) } } }
                             Card { anchors.fill: parent; anchors.margins: 18; visible: root.page === "settings"; clip: true

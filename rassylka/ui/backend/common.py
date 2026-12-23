@@ -109,6 +109,7 @@ class Signals:
     templatesChanged = Signal()
     spreadChanged = Signal()
     runsMoved = Signal("QVariant")  # publications changed places: the calendars show them flying to the new day
+    postSent = Signal()        # a post has just gone out: the window lets a letter fly
     overviewChanged = Signal()
     holdChanged = Signal()
     openPage = Signal(str)     # show a page of the layout (from the calendar legend)

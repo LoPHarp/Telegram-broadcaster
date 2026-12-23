@@ -67,7 +67,7 @@ Card {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(chatCol.implicitHeight, Math.round(140 * Theme.grow))
                 contentHeight: chatCol.implicitHeight; clip: true; boundsBehavior: Flickable.StopAtBounds
-                layer.enabled: !Theme.shaders
+                layer.enabled: Theme.softLayer
                 ScrollBar.vertical: ScrollBar { width: 6; policy: chatList.contentHeight > chatList.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
                 ColumnLayout {
                     id: chatCol

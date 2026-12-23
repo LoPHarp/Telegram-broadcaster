@@ -142,6 +142,9 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
         return self.t(f"why_{code}_short") if code in summary.WHY else self.t("why_other_short")
 
     def _on_engine(self, kind):
+        if kind == "sent":
+            self.postSent.emit()
+            return
         if kind == "auto_disabled":
             QTimer.singleShot(0, self._announce_disabled)
         elif kind == "account":

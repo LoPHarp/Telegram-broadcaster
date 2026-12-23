@@ -9,6 +9,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property var act
+    property alias menuBar: menuBar
+    property alias bigCalendar: bigCal
     property string page: "home"
     readonly property var toolPages: ["settings", "account", "calendar", "stats"]
     readonly property bool compact: width < 1340
@@ -107,7 +109,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-        MenuBarX { Layout.fillWidth: true; act: root.act; classic: false }
+        MenuBarX { id: menuBar; Layout.fillWidth: true; act: root.act; classic: false }
 
         Item {
             id: body
@@ -319,7 +321,7 @@ Item {
                         Card {
                             anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 12
                             visible: root.page === "calendar"; clip: true
-                            BigCalendarPage { anchors.fill: parent; anchors.margins: 1; visible: parent.visible }
+                            BigCalendarPage { id: bigCal; anchors.fill: parent; anchors.margins: 1; visible: parent.visible }
                         }
                     }
 
@@ -338,7 +340,7 @@ Item {
                             Btn { visible: root.page === "schedule"; text: "←  " + backend.s.step_back; implicitHeight: 32; onClicked: root.go("ads") }
                             Btn { visible: root.page === "chats"; kind: "primary"; implicitHeight: 32; text: backend.s.step_next_ad + "  →"; onClicked: root.go("ads") }
                             Btn { visible: root.page === "ads"; kind: "primary"; implicitHeight: 32; text: backend.s.step_next + "  →"; onClicked: root.go("schedule") }
-                            Btn { visible: root.page === "schedule"; kind: "primary"; implicitHeight: 32; icon: "check"; text: backend.s.pt_done; onClicked: root.go("home") }
+                            Btn { visible: root.page === "schedule"; kind: "primary"; implicitHeight: 32; icon: "check"; text: backend.s.pt_done; onClicked: root.act.scheduleDone(this) }
                         }
                     }
                 }

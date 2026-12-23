@@ -68,7 +68,7 @@ Item {
                 id: list
                 anchors.fill: parent; visible: root.cid !== 0
                 clip: true; boundsBehavior: Flickable.StopAtBounds
-                layer.enabled: !Theme.shaders       // the software renderer does not clip line icons
+                layer.enabled: Theme.softLayer       // the software renderer does not clip line icons
                 topMargin: 14; bottomMargin: 14
                 model: root.runs
                 ScrollBar.vertical: ScrollBar { width: 6 }

@@ -7,6 +7,7 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     color: Theme.panel
+    property bool spreadButton: false      // «Раскидать автоматически» in the header (other layouts have it above)
     readonly property var cal: backend.planCalendar
     readonly property var cells: cal.cells || []
     readonly property color busyC: Theme.error
@@ -35,6 +36,8 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true; spacing: 6
             Text { text: backend.s.plan_title; color: Theme.text; font.pixelSize: 14; font.weight: Font.DemiBold; font.family: Theme.font }
+            Btn { visible: root.spreadButton && !backend.spread.active; Layout.leftMargin: 8; icon: "dice"; text: backend.s.spread_btn; implicitHeight: 26
+                  tip: backend.s.spread_btn_tip; onClicked: backend.startSpread() }
             Item { Layout.fillWidth: true }
             IconBtn { icon: "left"; size: 28; iconSize: 14; onClicked: backend.planCalendarShift(-1) }
             Text { text: root.cal.title || ""; color: Theme.text; font.pixelSize: 14; font.family: Theme.font
@@ -76,7 +79,7 @@ Rectangle {
                         radius: 6
                         opacity: cell.c.inMonth || cell.c.picked ? 1 : 0.6
                         color: !cell.c.inMonth && !cell.c.picked ? Theme.outMonth
-                             : cell.c.picked ? (cellMa.containsMouse ? Qt.lighter(Theme.accent, 1.12) : Theme.accent)
+                             : cell.c.picked ? (cellMa.containsMouse ? Theme.accent : root.tint(Theme.accent, Theme.light ? 0.9 : 0.72))
                              : cell.c.window ? root.tint(Theme.accent, cellMa.containsMouse ? 0.32 : 0.2)
                              : cell.c.state === "past" || cell.c.state === "blocked" ? "transparent"
                              : cell.c.state === "free" ? (cellMa.containsMouse ? Theme.hover : Theme.bg)

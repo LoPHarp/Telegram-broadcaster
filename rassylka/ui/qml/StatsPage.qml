@@ -95,6 +95,7 @@ Item {
 
     Flickable {
         objectName: "statsFlick"
+        layer.enabled: Theme.softLayer
         anchors.fill: parent
         contentHeight: col.implicitHeight + 40
         clip: true

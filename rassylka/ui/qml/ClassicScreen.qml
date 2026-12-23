@@ -6,6 +6,8 @@ import QtQuick.Layouts
 Item {
     id: root
     property var act
+    property alias menuBar: menuBar
+    property alias bigCalendar: bigCal
     readonly property var lay: backend.layout
     readonly property string centerKind: {
         var t = backend.tabs
@@ -73,7 +75,7 @@ Item {
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-        MenuBarX { Layout.fillWidth: true; act: root.act }
+        MenuBarX { id: menuBar; Layout.fillWidth: true; act: root.act }
         ToolBarX { Layout.fillWidth: true; act: root.act }
 
         // body: desaturates when posting is switched off
@@ -176,11 +178,15 @@ Item {
                             Island {
                                 Layout.fillHeight: true
                                 Layout.preferredWidth: Math.max(370, Math.min(root.prW + 60, center.width * 0.42))
-                                PropertiesPanel { id: props; anchors.fill: parent; onBackRequested: root.step = 0 }
+                                PropertiesPanel { id: props; anchors.fill: parent; onBackRequested: root.step = 0; onDoneRequested: (b) => root.act.scheduleDone(b) }
                             }
                             Island {
                                 Layout.fillWidth: true; Layout.fillHeight: true
-                                PlanCalendar { anchors.fill: parent }
+                                ColumnLayout {
+                                    anchors.fill: parent; spacing: 0
+                                    SpreadBar { Layout.fillWidth: true; Layout.margins: visible ? 10 : 0; Layout.bottomMargin: 0 }
+                                    PlanCalendar { Layout.fillWidth: true; Layout.fillHeight: true; spreadButton: true }
+                                }
                             }
                         }
                         Island {
@@ -192,7 +198,7 @@ Item {
                                            Appear {} }
                             AccountPage { anchors.fill: parent; visible: root.centerKind === "account"; onLogoutRequested: root.act.logout()
                                           Appear {} }
-                            BigCalendarPage { anchors.fill: parent; visible: root.centerKind === "calendar"; Appear {} }
+                            BigCalendarPage { id: bigCal; anchors.fill: parent; visible: root.centerKind === "calendar"; Appear {} }
                             StatsPage { anchors.fill: parent; visible: root.centerKind === "stats"
                                         onOpenChat: (id) => backend.showChannel(id); Appear {} }
                         }
