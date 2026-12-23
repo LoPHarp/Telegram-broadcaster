@@ -4,73 +4,83 @@
 
 <img src="media/logo.png" width="88" alt="">
 
-# Rassylka
+# Telegram broadcaster
 
 **Posts your announcements to Telegram chats on a schedule, from your own account.**
 
-![Python](https://img.shields.io/badge/Python-3.11+-5b7fa8?style=flat-square&labelColor=1e1f22)
-![PySide6](https://img.shields.io/badge/PySide6-Qt_Quick-5b7fa8?style=flat-square&labelColor=1e1f22)
-![Telethon](https://img.shields.io/badge/Telethon-1.36+-5b7fa8?style=flat-square&labelColor=1e1f22)
-![SQLite](https://img.shields.io/badge/SQLite-5b7fa8?style=flat-square&labelColor=1e1f22)
-![Windows | Linux](https://img.shields.io/badge/Windows_|_Linux-5b7fa8?style=flat-square&labelColor=1e1f22)
+![Python](https://img.shields.io/badge/Python-3.11+-2f6beb?style=flat-square&labelColor=1e2329)
+![PySide6](https://img.shields.io/badge/PySide6-Qt_Quick-2f6beb?style=flat-square&labelColor=1e2329)
+![Telethon](https://img.shields.io/badge/Telethon-1.36+-2f6beb?style=flat-square&labelColor=1e2329)
+![SQLite](https://img.shields.io/badge/SQLite-2f6beb?style=flat-square&labelColor=1e2329)
+![Windows | Linux](https://img.shields.io/badge/Windows_|_Linux-2f6beb?style=flat-square&labelColor=1e2329)
 
-<img src="media/en/demo.webp" width="100%" alt="Dragging a post, automatic layout, publishing and statistics">
+<img src="media/en/demo.webp" width="100%" alt="A month of posts, auto-spread, envelopes flying to their days, a post going out by the timer, statistics">
 
-[Full quality video](media/en/demo.mp4) · all chats and announcements shown are invented
+[Full quality video](media/en/demo.mp4) · the chats and announcements in the video and pictures are invented
 
-[User guide (Russian)](docs/manual/РУКОВОДСТВО.md) · [Developer notes (Russian)](docs/РАЗРАБОТКА.md)
+**[The full guide](GUIDE.md)** · you can give it to an AI, and it will explain everything
 
 </div>
 
 ## Why
 
-One announcement has to appear in dozens of chats every week: on different days, not all at once, not at night, and without losing track of where it has already been. The app does that. You write the text and pick the days once, and the calendar shows the rest.
+One announcement has to appear in dozens of chats every week: on different days, not all at once, not at night, and without losing track of where it has already been. The program does that. You write the text and choose the days once, and the calendar shows the rest.
 
-## What it does
+## How it looks
 
-- **Schedule.** Pick days in a calendar, with an exact time or a random one within a range. Drag a post to another day with the mouse.
-- **Automatic layout.** Auto-spread distributes posts over the days so that they don't go out back to back. It shows the proposal first and applies it when you agree.
-- **Text variants.** Several variants take turns, and substitutions such as `{Selling|For sale}` make each post slightly different.
-- **Shared or individual.** One text and schedule for all chats, or separate ones for any chat.
-- **Photos and files.** Build an album with a caption next to a live Telegram-style preview.
-- **Journal and statistics.** What went out, what didn't and why, and channel views.
+**Everything on one screen: chats, the schedule, the calendar and the journal**
 
-## Four window layouts
-
-The same features in each. Switch in the settings.
+<img src="media/en/classic.png" width="100%" alt="The Classic layout">
 
 <table>
 <tr>
-<td width="50%"><b>Console</b><br><img src="media/en/pult.png" alt="Console"></td>
-<td width="50%"><b>Planner</b><br><img src="media/en/planner.png" alt="Planner"></td>
+<td width="50%"><b>A month of posts</b><br><img src="media/en/calendar.png" alt="Calendar"></td>
+<td width="50%"><b>Statistics</b><br><img src="media/en/stats.png" alt="Statistics"></td>
 </tr>
 <tr>
-<td><b>Messenger</b><br><img src="media/en/messenger.png" alt="Messenger"></td>
-<td><b>Classic</b><br><img src="media/en/classic.png" alt="Classic"></td>
+<td><b>The announcement and its preview</b><br><img src="media/en/ad.png" alt="Announcement editor"></td>
+<td><b>The light theme</b><br><img src="media/en/light.png" alt="Light theme"></td>
 </tr>
 </table>
 
-**An announcement and how it will look in Telegram**
+This is the Classic layout. There are three more with the same features, and they switch in the settings without a restart:
 
-<img src="media/en/ad.png" width="100%" alt="Announcement editor and preview">
+<table>
+<tr>
+<td width="33%"><b>Console</b><br><img src="media/en/pult.png" alt="Console"></td>
+<td width="33%"><b>Planner</b><br><img src="media/en/planner.png" alt="Planner"></td>
+<td width="33%"><b>Messenger</b><br><img src="media/en/messenger.png" alt="Messenger"></td>
+</tr>
+</table>
+
+## What it does
+
+- **Schedule.** Repeat every few days or mark days in a calendar. The time is exact or random within a range. A post can be dragged to another day.
+- **Spread automatically.** Puts the posts of different chats on different days. It shows the proposal first and applies it when you agree.
+- **Every post is a little different.** Text variants take turns, substitutions such as `{Selling|For sale}` change the words, and pictures can be drawn at random.
+- **Shared or individual.** One text and schedule for all chats, or separate ones for any chat.
+- **One-off posts.** Send something once at a chosen time without touching the schedule.
+- **Journal and statistics.** What went out, what did not and why, on which days and hours, how many views.
+- **Chat check.** Shows in advance where the announcement will not be accepted.
 
 ## Careful with your account
 
-- There is always a pause between chats, plus an optional daily limit, active hours and blocked days.
-- When Telegram asks to wait, the whole queue waits. Times the app picks itself are never at night.
+- There is always a random pause between chats. A daily limit and days off are there too.
+- A time the program picks itself is never at night. A time you set yourself is not changed.
+- When Telegram asks to wait, the whole queue waits.
 - If the account is limited for spam, all posting stops, and only a person can turn it back on.
-- A chat that refuses a post twice in a row is switched off, with the reason explained.
-- A connection lost in the middle of an album doesn't cause a repeat: only the missing part is sent.
+- A chat that refuses twice in a row is switched off, with the reason explained.
+- If the connection breaks in the middle of an album, only the missing part is sent, without a repeat.
 
-The app writes only to chats you added yourself. Please follow the rules of those chats and of Telegram.
+The program writes only to chats you added yourself. Please follow the rules of those chats and of Telegram.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[Announcement<br>and variants] --> C[Planner<br>days, pauses, limits]
+    A[Announcement<br>and variants] --> C[Planner<br>days, hours, limits]
     B[Chat<br>schedules] --> C
-    C --> D[Queue]
+    C --> D[Queue<br>one by one, with pauses]
     D --> E[Telegram]
     E -- sent / error --> F[(Journal)]
     F --> C
@@ -78,14 +88,17 @@ flowchart LR
 
 ## Try it without Telegram
 
-A window with invented data. It connects to nothing and sends nothing. Run in the project folder:
+A window with invented chats. It connects to nothing and sends nothing.
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python run.py --demo
+git clone https://github.com/LoPHarp/Telegram-broadcaster.git
+cd Telegram-broadcaster
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python tools/showcase.py en
 ```
 
-On Windows use `.venv\Scripts\` instead of `.venv/bin/`. The language switch is in the bottom right corner.
+On Windows write `python` instead of `python3` and `.venv\Scripts\` instead of `.venv/bin/`.
 
 ## Run it for real
 
@@ -93,26 +106,15 @@ On Windows use `.venv\Scripts\` instead of `.venv/bin/`. The language switch is 
 .venv/bin/python run.py
 ```
 
-You need an `api_id` and `api_hash` from [my.telegram.org](https://my.telegram.org) (the app asks for them) and a QR code login. Posts go out while the app is running, and it can stay in the tray.
+You need `api_id` and `api_hash` from [my.telegram.org](https://my.telegram.org) and a QR code sign-in. Posts go out while the program is running, and it can stay near the clock. Every step is in [the guide](GUIDE.md#first-start).
 
 ## Privacy
 
-Your data stays on your computer, and the app has no server of its own. The Telegram login can be encrypted with a password.
+Your data stays on your computer, and the program has no server of its own. The Telegram login can be encrypted with a password.
 
 ## Quality
 
-- About 300 automated tests, including real mouse clicks on every page of all four layouts.
-- A simulation of 300 chats over two weeks with lost connections, Telegram limits, crashes and user actions. After every step it checks for duplicates, lost posts and posts on blocked days.
+- More than 300 automated tests, including real mouse clicks on every page of all four layouts.
+- A simulation of 300 chats over two weeks with lost connections, Telegram limits, crashes and user actions. After every step it checks for duplicates, lost posts and posts on days off.
 
-```bash
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python -m pytest -q
-```
-
-| Folder | Contents |
-|---|---|
-| `rassylka/` | scheduling, queue, sending, database |
-| `rassylka/gateway/` | Telegram connection: a real one and a fake one for tests |
-| `rassylka/ui/` | Qt Quick window in Russian and English |
-| `tests/` | tests and simulation |
-| `installer/` | Windows installer |
+What is where in the code is described [in the guide](GUIDE.md#for-developers).

@@ -53,7 +53,7 @@ SAY = {
            "stats": "Статистика: дни, часы, просмотры, чаты", "looks": "Четыре вида окна, тёмная и светлая тема",
            "end": "Windows и Linux  ·  Python, Qt Quick, Telethon", "subs": "подписчиков", "today": "сегодня",
            "sent": "опубликовано", "next_post": "следующий пост"},
-    "en": {"name": "Rassylka", "slogan": "Scheduled Telegram ads, posted from your own account",
+    "en": {"name": "Telegram broadcaster", "slogan": "Scheduled Telegram ads, posted from your own account",
            "calendar": "A whole month of posts on one screen", "next": "And the next one too",
            "editor": "Write the ad once", "roll": "Substitutions change the words in every post",
            "random": "Every chat gets a slightly different text", "time": "A die picks the time, within your limits",
