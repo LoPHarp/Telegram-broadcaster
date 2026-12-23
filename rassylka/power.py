@@ -1,5 +1,6 @@
 """Keep the computer from sleeping on idle while posting is on (п.3.4). Display may still turn off."""
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -28,7 +29,7 @@ class KeepAwake:
                 if exe:
                     self._proc = subprocess.Popen(
                         [exe, "--what=idle:sleep", "--who=Rassylka", "--why=Scheduled Telegram posts",
-                         "--mode=block", "sleep", "infinity"],
+                         "--mode=block", "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 else:
                     log.warning("systemd-inhibit not found; cannot keep the system awake")
