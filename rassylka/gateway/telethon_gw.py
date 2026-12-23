@@ -1,4 +1,4 @@
-"""Real Telegram via Telethon (MTProto, personal account). Checked by the developer manually — see STATUS.md."""
+"""Real Telegram via Telethon (MTProto, personal account). Checked by hand: the tests use the fake one."""
 from __future__ import annotations
 
 import asyncio

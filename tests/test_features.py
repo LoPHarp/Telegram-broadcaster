@@ -5,6 +5,8 @@ import random
 import sqlite3
 from datetime import date, datetime, timedelta
 
+import pytest
+
 from rassylka import errors, spin, summary
 from rassylka.db import Repo, dt_parse, dt_str
 from rassylka.gateway.base import SAVED
@@ -716,11 +718,24 @@ def test_upcoming_variants_follow_the_turn(tmp_path):
     assert c.upcoming_variants(a, 3) is None
 
 
-def test_manual_pictures_exist():
+@pytest.mark.parametrize("name, lang", [("GUIDE.md", "en"), ("GUIDE.ru.md", "ru"), ("README.md", "en"), ("README.ru.md", "ru")])
+def test_guides_match_the_app(name, lang):
+    """Pictures and headings the guide links to exist, and so does every error message it explains."""
     import re
     from pathlib import Path
-    d = Path(__file__).resolve().parents[1] / "docs" / "manual"
-    md = (d / "РУКОВОДСТВО.md").read_text(encoding="utf-8")
-    pics = re.findall(r"!\[[^\]]*\]\(([^)]+)\)", md)
-    assert len(pics) > 25
-    assert [p for p in pics if not (d / p).is_file()] == []
+    from rassylka.strings import LANGS
+    root = Path(__file__).resolve().parents[1]
+
+    def anchors(text):
+        heads = re.findall(r"^#+ (.+)$", text, flags=re.M)
+        return {re.sub(r"[^\w\- ]", "", h.strip().lower()).replace(" ", "-") for h in heads}
+
+    md = (root / name).read_text(encoding="utf-8")
+    pics = re.findall(r'<img src="(media/[^"]+)"', md) + re.findall(r"\]\((media/[^)]+)\)", md)
+    assert pics and [p for p in pics if not (root / p).is_file()] == []
+    for page, anchor in re.findall(r"\]\(([\w.]*)#([^)]+)\)", md):
+        assert anchor in anchors((root / (page or name)).read_text(encoding="utf-8")), anchor
+    if name.startswith("GUIDE"):
+        part = re.split(r"^## (?:Error messages|Сообщения об ошибках)$", md, flags=re.M)[1].split("\n**")[0]
+        rows = re.findall(r"^\| ([^|]+) \|", part, flags=re.M)[1:]
+        assert len(rows) > 10 and [r for r in rows if r not in LANGS[lang].values()] == []

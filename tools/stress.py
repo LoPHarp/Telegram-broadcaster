@@ -3,7 +3,7 @@ and what is checked).
 
     python tools/stress.py                         # 300 chats × 14 days, seeds 1..3
     python tools/stress.py --chats 500 --days 30 --seeds 1 2 3 --crash 0.03 --ui 0.1
-    python tools/stress.py --markdown docs/stress.md   # also write the report as a Markdown table
+    python tools/stress.py --markdown stress.md   # also write the report as a Markdown table
 
 Exit code 1 when any invariant was broken or an error was logged.
 """

@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// Strict IDE-like palette (docs/REDESIGN_UI.md §1); since 1.3 with a blue tint instead of plain grey.
+// Strict IDE-like palette; since 1.3 with a blue tint instead of plain grey.
 QtObject {
     // dark (default) / light / system (follows the OS colour scheme, Qt 6.5+)
     property string themeName: "dark"

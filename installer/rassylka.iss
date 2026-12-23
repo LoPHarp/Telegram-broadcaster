@@ -1,7 +1,7 @@
 ﻿; Установщик Рассылки для Windows 10/11 (Inno Setup 6.3+, https://jrsoftware.org/isinfo.php).
 ; Файл в UTF-8 с BOM — так Inno Setup правильно читает кириллицу.
 ;
-; Сборка — см. installer/build_windows.bat или docs/РАЗРАБОТКА.md («Сборка → Windows 10»):
+; Сборка — см. installer/build_windows.bat:
 ;   1) pyinstaller --noconfirm rassylka.spec      → dist\Rassylka\Rassylka.exe
 ;   2) ISCC installer\rassylka.iss                → dist\Rassylka-Setup-<версия>.exe
 ;

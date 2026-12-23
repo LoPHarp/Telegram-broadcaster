@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
 
-// «Классический» layout: IDE-like main window (docs/REDESIGN_UI.md §2): menu, toolbar, activity bar, Channels | centre | Properties, status bar.
+// «Классический» layout: IDE-like main window: menu, toolbar, activity bar, Channels | centre | Properties, status bar.
 Item {
     id: root
     property var act
