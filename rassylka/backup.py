@@ -56,7 +56,7 @@ def export(repo: Repo, path: str) -> str:
             name = f"files/{len(files)}_{os.path.basename(a.name or a.file_path)}"
             files[name] = a.file_path
             out.append({"file": name, "kind": a.kind, "name": a.name or os.path.basename(a.file_path),
-                        "variant": a.variant or 0})
+                        "variant": a.variant or 0, "pick": a.pick or 0})
         return out
 
     def sources(owner_type, owner_id):
@@ -126,7 +126,7 @@ def restore(repo: Repo, files_dir: str, path: str):
             with z.open(a["file"]) as src, open(dst, "wb") as out:
                 shutil.copyfileobj(src, out)
             repo.add_attachment(owner_type, owner_id, dst, a.get("kind") or "document", a.get("name") or "",
-                                os.path.getsize(dst), int(a.get("variant") or 0))
+                                os.path.getsize(dst), int(a.get("variant") or 0), int(a.get("pick") or 0))
 
     # everything or nothing: a copy that breaks half-way (a damaged file, a full disk) leaves the set-up as it was
     with z, repo.transaction():

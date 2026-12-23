@@ -192,7 +192,7 @@ class Engine(Rearrange):
         not_before = now + timedelta(minutes=2)
         lo, hi = self.gap()
         todo = [ch for ch in self.repo.channels()
-                if ch.enabled and not self.repo.active_runs(ch.id)
+                if ch.enabled and not self.repo.regular_runs(ch.id)
                 and (channel_ids is None or ch.id in channel_ids)]
         if not todo:
             return
@@ -210,7 +210,7 @@ class Engine(Rearrange):
                     groups[n].append(ch)
             for n, chs in sorted(groups.items()):
                 self.rng.shuffle(chs)
-                existing = [dt_parse(r.planned_at) for r in self.repo.active_runs()
+                existing = [dt_parse(r.planned_at) for r in self.repo.regular_runs()
                             if r.channel_id in common_ids and cycle_index(s, self._ref_time(r).date()) == n]
                 # the queue goes on after posts that stand in their place: one moved by hand to an earlier day or
                 # outside the active hours would drag the new chats there with it (it still counts as busy time)
@@ -328,7 +328,7 @@ class Engine(Rearrange):
             by_cycle = defaultdict(list)
             old = defaultdict(list)
             for ch in targets:
-                runs = self.repo.active_runs(ch.id)
+                runs = self.repo.regular_runs(ch.id)
                 n = cycle_index(s, self._ref_time(runs[0]).date()) if runs else self.next_cycle(ch, s, not_before)
                 if n is not None:
                     by_cycle[n].append(ch)
@@ -350,7 +350,7 @@ class Engine(Rearrange):
         else:
             for ch in targets:
                 s = self.schedule_for(ch)
-                runs = self.repo.active_runs(ch.id)
+                runs = self.repo.regular_runs(ch.id)
                 n = cycle_index(s, self._ref_time(runs[0]).date()) if runs else None
                 if n is None or not window_intervals(s, n, not_before):
                     if part != "all" and runs:
@@ -417,6 +417,7 @@ class Engine(Rearrange):
         else:
             self.repo.delete_active_runs(cid)
             self.close_unfinished(cid)
+            self.drop_posts(cid)
         self.notify("channels")
 
     def set_bot_enabled(self, on: bool):
@@ -478,7 +479,8 @@ class Engine(Rearrange):
                               float(self.repo.get("missed_min_distance_h") or 2), skip_dates=skip)
             n0 = cycle_index(s, orig.date())
             nxt = next((w for w in (window_start(s, n0 + k) for k in range(1, 400)) if w is not None), None)
-            if t is None or (nxt is not None and nxt - t < TOO_CLOSE):
+            # (a one-off post has no «next cycle» of its own: it goes, late)
+            if t is None or (not r.extra and nxt is not None and nxt - t < TOO_CLOSE):
                 self._skip(r, "missed_too_close", orig)
                 continue
             busy.append(t)
@@ -590,7 +592,8 @@ class Engine(Rearrange):
             s = self.schedule_for(ch)
             n0 = cycle_index(s, orig.date())
             nxt = next((w for w in (window_start(s, n0 + k) for k in range(1, 400)) if w is not None), None)
-            if t is None or (nxt is not None and nxt - t < TOO_CLOSE):
+            # (a one-off post has no «next cycle» of its own: it goes, late)
+            if t is None or (not r.extra and nxt is not None and nxt - t < TOO_CLOSE):
                 self._skip(r, skip_note, orig)
                 log.info("run %s: %s, skipped (the chat's next post is close)", r.id, note)
                 continue
@@ -647,11 +650,10 @@ class Engine(Rearrange):
             if partial:
                 # an earlier attempt sent only a part (e.g. the album, then FloodWait): finish the same post,
                 # with the same wording, instead of sending everything again
-                post, variant = self.content.post_for_send(ch.id, self.rng, partial.get("variant"))
-                post.text = partial.get("text", post.text)
+                post, variant = self.content.post_for_run(run, self.rng, partial)
                 done = partial.get("steps") or []
             else:
-                post, variant = self.content.post_for_send(ch.id, self.rng)
+                post, variant = self.content.post_for_run(run, self.rng)
                 done = []
             steps_before = len(done)
             n, lim, ok = check(post, self.premium)
@@ -664,7 +666,9 @@ class Engine(Rearrange):
 
             def save_progress(steps):
                 self.repo.update_run(run.id, partial=json.dumps({"steps": steps, "text": post.text,
-                                                                 "variant": variant}, ensure_ascii=False))
+                                                                 "variant": variant,
+                                                                 "files": [a.path for a in post.attachments]},
+                                                                ensure_ascii=False))
 
             ids = await send_post(self.gw, ch.tg_peer_id, post, self.premium, done, save_progress)
             # the old announcement goes only after the new one is out: a failed send never leaves the chat empty
@@ -678,8 +682,11 @@ class Engine(Rearrange):
             link = self.gw.message_link(ch.tg_peer_id, ids[0], ch.username) if ids else None
             self.repo.update_run(run.id, status="sent", sent_at=self.now(), tg_message_ids=ids, note=note,
                                  error=None, link=link, variant=variant, partial=None, sent_text=post.text)
-            self.repo.update_channel(ch.id, last_status="ok", last_error=None, last_variant=variant, fail_streak=0)
-            log.info("run %s: sent to chat %s (%d messages, variant %s%s)", run.id, ch.id, len(ids), variant + 1,
+            # a one-off post with a variant (or a text) of its own does not take a turn from the others
+            turn = {} if run.own_text is not None or run.want_variant is not None else {"last_variant": variant}
+            self.repo.update_channel(ch.id, last_status="ok", last_error=None, fail_streak=0, **turn)
+            log.info("run %s: sent to chat %s (%d messages, variant %s%s)", run.id, ch.id, len(ids),
+                     "own" if variant is None else variant + 1,
                      ", resumed" if done else "")
             self._pause_after_send(self.now())
             self.ensure_planned([ch.id])
@@ -730,6 +737,8 @@ class Engine(Rearrange):
         finally:
             if not cancelled:
                 self.repo.update_run(run.id, attempt_at=None)
+                if run.extra:
+                    self.content.tidy_run_files()
             self._busy = False
             self.notify("runs")
             self.notify("channels")
@@ -800,6 +809,7 @@ class Engine(Rearrange):
         self.repo.update_channel(cid, enabled=0, disabled_reason=code, disabled_at=dt_str(self.now()))
         self.repo.delete_active_runs(cid)
         self.close_unfinished(cid)
+        self.drop_posts(cid)
         log.info("channel %s switched off automatically: %s", cid, code)
         self.notify("auto_disabled")
 
@@ -908,6 +918,7 @@ class Engine(Rearrange):
 
     async def run_forever(self):
         self.halted = None  # started after a (new) login
+        self.content.tidy_run_files()
         self.handle_interrupted()
         if self.enabled:
             self.handle_missed()

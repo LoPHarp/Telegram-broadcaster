@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Property, Slot
 
-from .common import TOOL_TABS, Signals
+from .common import TOOL_TABS, Signals, face
 
 
 class TabsPart(Signals):
@@ -18,7 +18,7 @@ class TabsPart(Signals):
         out = [{"key": "general", "title": self.t("tab_general")}]
         for ch in sorted(self.repo.channels(), key=lambda c: c.title.lower()):
             title = ch.title if ch.enabled else f"{ch.title} ({self.t('target_off')})"
-            out.append({"key": f"ch:{ch.id}", "title": title, "id": ch.id})
+            out.append({"key": f"ch:{ch.id}", "title": title, "id": ch.id, **face(ch)})
         return out
 
     @Property("QVariant", notify=Signals.tabsChanged)

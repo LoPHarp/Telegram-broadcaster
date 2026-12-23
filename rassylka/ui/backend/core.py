@@ -65,6 +65,7 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
         self._big_month = date.today().replace(day=1)
         self._plan_month = date.today().replace(day=1)
         self._plan_calendar: dict = {}
+        self._copied: dict = {}  # («media» | «text», chat, variant) whose own copy was just made from another variant
         self._spread = None  # draft of «Раскидать автоматически»: [(run_id, new time)]
         self._pick_anchor: date | None = None
         repo.set("mode", "detailed")  # the simple mode is gone: one detailed interface
@@ -101,7 +102,7 @@ class Backend(QObject, LoginPart, ChannelsPart, TabsPart, EditorPart, SchedulePa
                                    "error", "errorText", "members", "deletePrevious", "sub", "subKind", "group", "ownSched", "schedText"],
                                   parent=self)
         self.upcoming = ListModel(["id", "channel", "avatar", "initials", "color", "when", "date", "countdown", "status",
-                                   "statusText", "note", "details", "cid", "iso", "time", "dayIso", "dayText", "rule", "canDice"], parent=self)
+                                   "statusText", "note", "details", "cid", "iso", "time", "dayIso", "dayText", "rule", "canDice", "oneOff"], parent=self)
         self.queue = ListModel(["id", "runId", "label", "time", "channel", "avatar", "initials", "color", "what", "rel",
                                 "canDice"], parent=self)
         self._hold: list | None = None  # ids in their on-screen order while the user is editing times

@@ -256,7 +256,7 @@ class Simulation:
             return
         ch = rng.choice(chans)
         what = rng.choice(["replan", "gap", "toggle_chat", "reroll", "send_now", "schedule", "variant_order",
-                           "own_schedule"])
+                           "own_schedule", "add_post", "add_post", "change_post"])
         self.report.ui_actions[what] += 1
         if what == "replan":
             e.replan()
@@ -281,6 +281,17 @@ class Simulation:
             e.set_schedule(None, s)
         elif what == "variant_order":
             repo.set("variant_order", rng.choice(["round", "random"]))
+        elif what == "add_post":
+            texts = [None, None, "Разовый пост {раз|два}"]
+            text = rng.choice(texts)
+            rid, _ = e.add_post(ch.id, self.clock.t + timedelta(minutes=rng.randint(1, 60 * 72)),
+                                rng.choice([None, 0, 1]) if text is None else None, text)
+            if rid and text and rng.random() < 0.5:
+                self.content.set_run_files(rid, [self.files[2]])
+        elif what == "change_post":
+            extra = [r for r in repo.active_runs() if r.extra]
+            if extra:
+                e.edit_post(rng.choice(extra).id, self.clock.t + timedelta(minutes=rng.randint(1, 60 * 24)), None, "Другой текст")
         elif what == "own_schedule":
             e.set_own_schedule(ch.id, not e.has_own_schedule(ch))
 
@@ -345,6 +356,7 @@ class Simulation:
     # ---- what must always hold
     def _check_live(self):
         twins = self.repo.q("SELECT channel_id, COUNT(*) AS n FROM run WHERE status IN ('planned','rescheduled')"
+                            " AND COALESCE(extra,0)=0"
                             " GROUP BY channel_id HAVING COUNT(*) > 1")
         for t in twins:
             self.report.violations.append(f"{self.clock.t}: chat {t.channel_id} has {t.n} planned publications")
@@ -379,7 +391,7 @@ class Simulation:
         # one chat: two complete posts at least 6 hours apart (one cycle, one post)
         for peer, ch in chans.items():
             sent = sorted(dt_parse(r.sent_at) for r in runs if r.channel_id == ch.id and r.status == "sent"
-                          and r.note != "send_now")
+                          and r.note != "send_now" and not r.extra)
             for a, b in zip(sent, sent[1:]):
                 if b - a < timedelta(hours=6):
                     rep.violations.append(f"chat {ch.title}: two posts {a} and {b}")
@@ -394,12 +406,13 @@ class Simulation:
         for r in runs:
             if r.status == "sent" and dt_parse(r.sent_at).date() in blocked and r.note not in ("send_now",) \
                     and not r.original_planned_at \
+                    and not (r.extra and dt_parse(r.planned_at).date() in blocked) \
                     and dt_parse(r.sent_at) - dt_parse(r.sent_at).replace(hour=0, minute=0, second=0) > timedelta(minutes=15):
                 # (the first minutes of the day are a post whose upload started before midnight)
                 rep.violations.append(f"publication {r.id} went out on a blocked day {r.sent_at}")
         # every chat that can post has its next publication planned
         for c in repo.channels():
-            if c.enabled and not repo.active_runs(c.id) and self.engine.enabled:
+            if c.enabled and not repo.regular_runs(c.id) and self.engine.enabled:
                 s = self.engine.schedule_for(c)
                 if s.day_mode != "dates" or any(d >= self.clock.t.date() for d in s.dates):
                     rep.violations.append(f"chat {c.title} is on but has nothing planned")

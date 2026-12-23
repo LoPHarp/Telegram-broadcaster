@@ -7,7 +7,7 @@ from PySide6.QtCore import Property, Slot
 
 from ...db import dt_parse, t_parse, t_str
 from ...schedule import candidate_days, cycle_index, group_fits, outside_active
-from .common import Signals
+from .common import Signals, face
 
 
 class SchedulePart(Signals):
@@ -65,10 +65,10 @@ class SchedulePart(Signals):
         planned, nxt = "", ""
         run = None
         if cid:
-            runs = self.repo.active_runs(cid)
-            run = runs[0] if runs else None
+            runs = self.repo.regular_runs(cid)
         else:
-            run = self.engine.next_publication()
+            runs = self.repo.regular_runs()  # a one-off post says nothing about the schedule
+        run = runs[0] if runs else None
         if run:
             t = dt_parse(run.planned_at)
             planned = self.t("planned_at", self._when_long(t))
@@ -260,7 +260,7 @@ class SchedulePart(Signals):
         common_ids = {c.id for c in self.engine.common_channels()}
         own_scope = [c for c in scope if c.id not in common_ids]
         common_scope = [c for c in scope if c.id in common_ids]
-        active = self.repo.active_runs()  # once (was read again for every chat: slow with hundreds of them)
+        active = self.repo.regular_runs()  # once (was read again for every chat: slow with hundreds of them)
         for ch in own_scope + common_scope[:1]:
             s = self.engine.schedule_for(ch)
             ids = {ch.id} if ch.id not in common_ids else common_ids
@@ -294,7 +294,8 @@ class SchedulePart(Signals):
                 if st in ("error", "skipped"):
                     err, extra = self._done_texts(r, 1, views=False)
                     why = " · ".join(x for x in [err] + extra if x)
-                rows.append({"time": t.strftime("%H:%M"), "channel": name, "status": st, "statusText": label, "why": why})
+                rows.append({"time": t.strftime("%H:%M"), "channel": name, "status": st, "statusText": label, "why": why,
+                             **face(chans[r.channel_id])})
             cells.append({"day": d.day, "date": d.isoformat(), "inMonth": d.month == first.month,
                           "dayText": f"{d.day} {self.t('months_gen').split(',')[d.month - 1]}",
                           "today": d == today, "border": border if border != "skipped" else "skipped",
@@ -314,7 +315,7 @@ class SchedulePart(Signals):
     def _target_days(self, cid) -> set:
         ids = self._target_ids(cid)
         today = date.today()
-        return {dt_parse(r.planned_at).date() for r in self.repo.active_runs()
+        return {dt_parse(r.planned_at).date() for r in self.repo.regular_runs()
                 if r.channel_id in ids and dt_parse(r.planned_at).date() >= today}
 
     @Property("QVariantMap", notify=Signals.planCalendarChanged)
@@ -347,7 +348,7 @@ class SchedulePart(Signals):
         if s.day_mode == "dates":
             picked = {d for d in s.dates}
         else:
-            picked = {d for d in mine if d >= today}
+            picked = {d for d, rs in mine.items() if d >= today and any(not r.extra for r in rs)}
         order = {d: i + 1 for i, d in enumerate(sorted(d for d in picked if d >= today))}
         if s.day_mode != "dates":
             # days where later cycles may publish (the exact day is drawn when the cycle comes)
@@ -380,6 +381,7 @@ class SchedulePart(Signals):
             if cand:
                 best = min(cand, key=lambda d: (len(others.get(d, [])), abs(d.weekday() - 3)))
                 state[best] = "advised"
+        faces = {i: face(c) for i, c in chans.items()}
         cells = []
         draft = getattr(self, "_spread", None) or []
         draft_from = {rid for rid, _ in draft}
@@ -387,9 +389,10 @@ class SchedulePart(Signals):
                     if self.repo.run(rid) and self.repo.run(rid).channel_id in chans]
         for d in days:
             items = [{"id": r.id, "time": dt_parse(r.planned_at).strftime("%H:%M"), "channel": chans[r.channel_id].title,
-                      "mine": r.channel_id in mine_ids, "status": r.status, "ghost": r.id in draft_from}
+                      "mine": r.channel_id in mine_ids, "status": r.status, "ghost": r.id in draft_from,
+                      **faces[r.channel_id]}
                      for r in sorted(mine.get(d, []) + others.get(d, []), key=lambda r: r.planned_at)]
-            cells.append({"draft": [{"time": t.strftime("%H:%M"), "channel": chans[cid].title}
+            cells.append({"draft": [{"time": t.strftime("%H:%M"), "channel": chans[cid].title, **faces[cid]}
                                     for rid, cid, t in draft_to if t.date() == d],
                           "day": d.day, "date": d.isoformat(), "inMonth": d.month == first.month, "today": d == today,
                           "state": state[d], "picked": d in picked, "window": d in window and d not in picked,

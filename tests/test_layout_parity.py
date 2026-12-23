@@ -14,7 +14,7 @@ FILES = {p.stem: p.read_text(encoding="utf-8") for p in QML.glob("*.qml")}
 ACTIONS = ["sendNow", "skipRun", "setRunTime", "shiftRun", "stepRunDay", "swapRuns", "rerollRun",
            "startSpread", "applySpread", "cancelSpread", "revertSpread", "setSearch", "setChannelEnabled",
            "sendTest", "toggleBot", "openAddDialog", "checkChats", "removeChannel", "exportJournal",
-           "applyTemplate", "saveTemplate", "logout", "exportSettings", "importSettings"]
+           "applyTemplate", "saveTemplate", "savePost", "logout", "exportSettings", "importSettings"]
 
 
 def reachable(root: str) -> set[str]:

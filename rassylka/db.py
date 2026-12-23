@@ -62,6 +62,8 @@ MIGRATIONS = (
     ("run", "views", "INTEGER"),
     ("run", "views_at", "TEXT"),
     ("attachment", "variant", "INTEGER NOT NULL DEFAULT 0"),  # which text variant the file belongs to
+    # random pictures: 0 — the file always goes; n > 0 — n random ones of the variant's photos and videos go each time
+    ("attachment", "pick", "INTEGER NOT NULL DEFAULT 0"),
     ("schedule", "dates", "TEXT"),                   # day_mode «dates»: JSON list of picked days
     ("schedule", "per_day_time", "INTEGER NOT NULL DEFAULT 0"),  # «dates»: every picked day has its own time
     ("schedule", "date_times", "TEXT"),              # JSON {"2026-12-12": "14:30"} for per_day_time
@@ -70,6 +72,10 @@ MIGRATIONS = (
     ("run", "partial", "TEXT"),
     ("run", "sent_text", "TEXT"),   # the text exactly as it went out (substitutions resolved)
     ("run", "by_hand", "INTEGER"),  # «publish now» was pressed: kept through retries, whose notes replace the note
+    # a one-off post added by hand: goes once at its own time, next to what the schedule plans
+    ("run", "extra", "INTEGER"),
+    ("run", "want_variant", "INTEGER"),  # its text variant (NULL: the next one in turn)
+    ("run", "own_text", "TEXT"),         # or a text of its own; its files are attachments with owner_type 'run'
     ("run", "attempt_at", "TEXT"),  # set while the post is being sent: left over = the app died in the middle
 )
 
@@ -94,7 +100,7 @@ DEFAULTS = {
     "ui_variant": "pult",  # pult | planner | messenger | classic: the layout of the main window
     "zoom": "1.0",  # interface scale (Ctrl+wheel, Ctrl+= / Ctrl+- / Ctrl+0)
     "keep_awake": "1",
-    "accent": "#5A6B7D",
+    "accent": "#2F6BEB",
     "seen_error_id": "0",
     "next_send_allowed": "",
     "global_schedule_id": "",
@@ -167,6 +173,10 @@ class Repo:
         self._migrate()
         self.con.execute("INSERT OR IGNORE INTO global_post(id, text, caption_mode) VALUES (1, '', 1)")
         self.migrate_schedule_model()
+        if self.get("palette") != "2":  # the plain grey accent was the first default, hardly anybody chose it
+            if self.get("accent").upper() == "#5A6B7D":
+                self.set("accent", DEFAULTS["accent"])
+            self.set("palette", "2")
 
     def migrate_schedule_model(self):
         """Old data had one «same for all» flag; now each chat has its own schedule or follows the common one.
@@ -261,11 +271,17 @@ class Repo:
         return self.q("SELECT * FROM attachment WHERE owner_type=? AND owner_id=? AND variant=? ORDER BY sort_order, id",
                       owner_type, owner_id, variant)
 
-    def add_attachment(self, owner_type, owner_id, file_path, kind, name="", size=0, variant=0) -> int:
+    def add_attachment(self, owner_type, owner_id, file_path, kind, name="", size=0, variant=0, pick=0) -> int:
         n = self.one("SELECT COALESCE(MAX(sort_order),-1)+1 AS n FROM attachment WHERE owner_type=? AND owner_id=?"
                      " AND variant=?", owner_type, owner_id, variant).n
-        return self.ex("INSERT INTO attachment(owner_type,owner_id,file_path,kind,sort_order,name,size,variant)"
-                       " VALUES(?,?,?,?,?,?,?,?)", owner_type, owner_id, file_path, kind, n, name, size, variant)
+        return self.ex("INSERT INTO attachment(owner_type,owner_id,file_path,kind,sort_order,name,size,variant,pick)"
+                       " VALUES(?,?,?,?,?,?,?,?,?)", owner_type, owner_id, file_path, kind, n, name, size, variant,
+                       pick or 0)
+
+    def set_pick(self, owner_type, owner_id, variant: int, n: int):
+        """How many random photos / videos of this variant go each time (0 — all of them)."""
+        self.ex("UPDATE attachment SET pick=? WHERE owner_type=? AND owner_id=? AND variant=?"
+                " AND kind IN ('photo','video')", max(0, n), owner_type, owner_id, variant)
 
     def remove_attachment(self, att_id):
         self.ex("DELETE FROM attachment WHERE id=?", att_id)
@@ -287,7 +303,7 @@ class Repo:
         """Copies the files (all variants, or one variant into to_variant) and, for all variants, their sources."""
         for a in self.attachments(src_type, src_id, variant):
             self.add_attachment(dst_type, dst_id, a.file_path, a.kind, a.name, a.size,
-                                a.variant if to_variant is None else to_variant)
+                                a.variant if to_variant is None else to_variant, a.pick)
         if variant is None:
             self.set_media_sources(dst_type, dst_id, self.media_sources(src_type, src_id))
 
@@ -393,6 +409,8 @@ class Repo:
             self.clear_attachments("channel", cid)
             self.set_extra_variants("channel", cid, [])
             self.set_text_sources("channel", cid, {})
+            self.ex("DELETE FROM attachment WHERE owner_type='run' AND owner_id IN"
+                    " (SELECT id FROM run WHERE channel_id=?)", cid)
             self.ex("DELETE FROM run WHERE channel_id=?", cid)
             self.ex("DELETE FROM channel WHERE id=?", cid)
             # its own schedule went with it (the common one is never a chat's schedule_id)
@@ -447,20 +465,27 @@ class Repo:
     def active_runs(self, channel_id=None):
         return self.runs(channel_id, ACTIVE)
 
+    def regular_runs(self, channel_id=None):
+        """What the schedule has planned, without the one-off posts added by hand."""
+        return [r for r in self.active_runs(channel_id) if not r.extra]
+
     def last_sent(self, channel_id):
         return self.one("SELECT * FROM run WHERE channel_id=? AND status='sent' AND tg_message_ids IS NOT NULL"
                         " ORDER BY sent_at DESC LIMIT 1", channel_id)
 
     def last_done(self, channel_id):
+        """The last finished publication of the schedule (a one-off post does not count for any cycle)."""
         return self.one("SELECT * FROM run WHERE channel_id=? AND status IN ('sent','error','skipped')"
+                        " AND COALESCE(extra,0)=0"
                         " ORDER BY COALESCE(original_planned_at, planned_at) DESC LIMIT 1", channel_id)
 
     def delete_active_runs(self, channel_id):
         """Planned publications of the chat go (to be planned anew). Two kinds stay: one being sent right now, and
         one already half in the chat (the album went, the text did not): deleting those would lose the record of
-        what is in the chat, and the chat would get the whole post again. Engine.close_unfinished settles them."""
+        what is in the chat, and the chat would get the whole post again. Engine.close_unfinished settles them.
+        One-off posts stay too: the user set them, not the schedule."""
         self.ex("DELETE FROM run WHERE channel_id=? AND status IN ('planned','rescheduled') AND attempt_at IS NULL"
-                " AND partial IS NULL", channel_id)
+                " AND partial IS NULL AND COALESCE(extra,0)=0", channel_id)
 
     def unseen_errors(self) -> int:
         return self.one("SELECT COUNT(*) AS n FROM run WHERE status='error' AND id>?",

@@ -2,12 +2,16 @@
 «Раскидать автоматически» as a draft (the draft is only shown until «Применить»)."""
 from __future__ import annotations
 
+import os
 from datetime import date, datetime, timedelta
 
-from PySide6.QtCore import Property, Slot
+from PySide6.QtCore import Property, QUrl, Slot
 
+from ... import posting, spin
 from ...db import dt_parse, t_parse
-from .common import Signals, initials
+from ...gateway.base import MediaFile
+from ...textfmt import to_plain
+from .common import Signals, face, file_url
 
 
 class ArrangePart(Signals):
@@ -99,7 +103,9 @@ class ArrangePart(Signals):
         if not r or not ch:
             return []
         cur = dt_parse(r.planned_at)
-        days = {cur.date()} | set(self.engine.schedule_days(ch, self.engine.now().date() - timedelta(days=1), 6))
+        today = self.engine.now().date()
+        days = {cur.date()} | (set(today + timedelta(days=i) for i in range(6)) if r.extra
+                               else set(self.engine.schedule_days(ch, today - timedelta(days=1), 6)))
         wd = self.t("wd_short").split(",")
         return [{"iso": d.isoformat(), "wd": wd[d.weekday()], "num": d.day, "cur": d == cur.date(),
                  "title": self._when_long(datetime.combine(d, cur.time()))}
@@ -114,6 +120,77 @@ class ArrangePart(Signals):
         d = date.fromisoformat(day_iso)
         return self.moveRun(run_id, datetime.combine(d, cur.time()).isoformat(timespec="minutes"))
 
+    # ------------------------------------------------------------------ one-off posts («Добавить пост»)
+    @Slot(int, result="QVariantList")
+    def postChoices(self, cid):
+        """What a one-off post to this chat can say: the next variant in turn (-1), one of them, a new text (-2)."""
+        texts = self.content.send_variants(cid) if cid else []
+        names = self.content.variant_names(cid if cid and self.repo.channel(cid).text_override is not None else None)
+        out = [{"key": -1, "label": self.t("post_in_turn"), "text": ""}] if len(texts) > 1 else []
+        for i, t in enumerate(texts):
+            name = names[i] if i < len(names) and names[i] else self.t("variant_n", i + 1)
+            files = self.content.attachments_for(cid, i)[0]
+            out.append({"key": i, "label": name, "text": to_plain(t).strip()[:400],
+                        "files": self.plural("tpl_files", len(files)) if files else ""})
+        return out + [{"key": -2, "label": self.t("post_new_text"), "text": ""}]
+
+    @Slot(int, int, result="QVariantMap")
+    def postDraft(self, cid, run_id):
+        """What the dialog starts from: a new post (in an hour) or the one being changed."""
+        chats = [{"id": c.id, "title": c.title, **face(c)} for c in self.repo.channels() if c.enabled]
+        r = self.repo.run(run_id) if run_id else None
+        now = self.engine.now()
+        t = dt_parse(r.planned_at) if r else (now + timedelta(minutes=60)).replace(second=0, microsecond=0)
+        if not r:
+            t += timedelta(minutes=-t.minute % 5)
+        if r:
+            cid = r.channel_id
+        elif cid not in [c["id"] for c in chats]:
+            cid = chats[0]["id"] if chats else 0
+        kind = -1 if r is None or (r.own_text is None and r.want_variant is None) else (
+            -2 if r.own_text is not None else r.want_variant)
+        files = [self._post_file(a.file_path, a.name) for a in self.repo.attachments("run", r.id)] if r else []
+        return {"runId": r.id if r else 0, "chats": chats, "cid": cid, "date": t.date().isoformat(),
+                "time": t.strftime("%H:%M"), "choice": kind, "text": (r.own_text or "") if r else "", "files": files}
+
+    @staticmethod
+    def _post_file(path, name=""):
+        return {"path": path, "url": file_url(path), "name": name or os.path.basename(path), "kind": posting.classify(path)}
+
+    @Slot("QVariantList", result="QVariantList")
+    def pickedFiles(self, urls):
+        """Files chosen in a dialog or dropped: what the tiles show."""
+        paths = [u.toLocalFile() if isinstance(u, QUrl) else QUrl(u).toLocalFile() if str(u).startswith("file:")
+                 else str(u) for u in urls]
+        return [self._post_file(p) for p in paths if p and os.path.isfile(p)]
+
+    @Slot(int, int, str, str, int, str, "QVariantList", result=str)
+    def savePost(self, run_id, cid, day_iso, hhmm, choice, text, files):
+        """Adds a one-off post (run_id 0) or changes one. Returns what is wrong, "" when it is saved."""
+        try:
+            when = datetime.combine(date.fromisoformat(day_iso), t_parse(hhmm))
+        except (ValueError, AttributeError):
+            return self.t("arr_bad_time")
+        own = text if choice == -2 else None
+        paths = [str(p) for p in files] if choice == -2 else []
+        if own is not None:
+            rows = [MediaFile(p, posting.classify(p), os.path.basename(p), 0) for p in paths]
+            post = posting.Post(spin.longest(own), rows, self.content.effective_post(cid).caption_mode)
+            n, lim, ok = posting.check(post, self.engine.premium)
+            if not ok:
+                return self.t("post_empty") if n <= lim else self.t("post_too_long", n, lim)
+        variant = choice if choice >= 0 else None
+        if run_id:
+            code = self.engine.edit_post(run_id, when, variant, own)
+        else:
+            run_id, code = self.engine.add_post(cid, when, variant, own)
+        if code:
+            return self.t({"past": "arr_past", "off": "post_chat_off"}.get(code, "arr_gone"))
+        self.content.set_run_files(run_id, paths)
+        self.toast.emit(self.t("post_saved", self._run_name(run_id), self._when_long(when)), "info")
+        self.refresh_all()
+        return ""
+
     # ------------------------------------------------------------------ «Раскидать автоматически»
     def _spread_state(self) -> dict:
         d = getattr(self, "_spread", None)
@@ -125,7 +202,8 @@ class ArrangePart(Signals):
                 if not ch:
                     continue
                 was = dt_parse(r.planned_at)
-                items.append({"runId": rid, "cid": ch.id, "channel": ch.title, "initials": initials(ch.title),
+                items.append({"runId": rid, "cid": ch.id, "channel": ch.title, **face(ch),
+                              "fromDate": was.date().isoformat(), "fromTime": was.strftime("%H:%M"),
                               "fromIso": was.isoformat(timespec="minutes"), "toIso": when.isoformat(timespec="minutes"),
                               "toDate": when.date().isoformat(), "toTime": when.strftime("%H:%M"),
                               "fromText": self._when_long(was), "toText": self._when_long(when)})
@@ -137,6 +215,13 @@ class ArrangePart(Signals):
     def spread(self):
         return self._spread_state()
 
+    def _show_month_of(self, items):
+        """The month where the posts go, when none of the new days is on the page of the calendar."""
+        days = sorted(i["toDate"] for i in items)
+        shown = {c["date"] for c in self._plan_calendar.get("cells", [])}
+        if days and not shown.intersection(days):
+            self._plan_month = date.fromisoformat(days[0]).replace(day=1)
+
     def _spread_emit(self):
         self.spreadChanged.emit()
         self.refresh_plan_calendar()
@@ -146,12 +231,15 @@ class ArrangePart(Signals):
         moves, err = self.engine.plan_spread()
         if err or not moves:
             self._spread = None
-            self.toast.emit(self.t("spread_nothing" if err == "nothing" else "spread_no_days" if err else "spread_same"),
-                            "info")
-        else:
-            self._spread = moves
-            self.toast.emit(self.t("spread_proposed"), "info")
+            self.toast.emit(self.t({"nothing": "spread_nothing", "single": "spread_single", "no_days": "spread_no_days"}
+                                   .get(err, "spread_same")), "info")
+            self._spread_emit()
+            return
+        self._spread = moves
+        items = self._spread_state()["items"]
+        self._show_month_of(items)
         self._spread_emit()
+        self.runsMoved.emit(items)
 
     @Slot()
     def cancelSpread(self):
@@ -171,7 +259,18 @@ class ArrangePart(Signals):
 
     @Slot()
     def revertSpread(self):
+        before = {r.id: r.planned_at for r in self.repo.active_runs()}
         n = self.engine.revert_moves()
         self.toast.emit(self.t("spread_reverted", n) if n else self.t("spread_nothing_to_revert"), "info")
         self.refresh_all()
         self._spread_emit()
+        # back they fly
+        items = []
+        for r in self.repo.active_runs():
+            if before.get(r.id) not in (None, r.planned_at) and (ch := self.repo.channel(r.channel_id)):
+                a, b = dt_parse(before[r.id]), dt_parse(r.planned_at)
+                items.append({"runId": r.id, "cid": ch.id, "channel": ch.title, **face(ch),
+                              "fromDate": a.date().isoformat(), "fromTime": a.strftime("%H:%M"),
+                              "toDate": b.date().isoformat(), "toTime": b.strftime("%H:%M")})
+        if items:
+            self.runsMoved.emit(items)

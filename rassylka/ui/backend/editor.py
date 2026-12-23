@@ -73,7 +73,11 @@ class EditorPart(Signals):
         shown = spin.spin(text, random.Random(self._preview_seed)) if has_spin else text
         att_rows = [{"id": a.id, "url": file_url(a.file_path), "kind": a.kind, "name": a.name or os.path.basename(a.file_path),
                      "size": fmt_size(a.size or 0), "missing": not os.path.isfile(a.file_path)} for a in atts]
-        media = [a for a in att_rows if a["kind"] in ("photo", "video")]
+        pick = self.content.pick_of(atts)
+        n_media = sum(1 for a in att_rows if a["kind"] in ("photo", "video"))
+        # the preview shows one of the possible posts: the same dice as for the substitutions of the text
+        drawn = {a.id for a in self.content.pick_files(atts, random.Random(self._preview_seed))}
+        media = [a for a in att_rows if a["kind"] in ("photo", "video") and a["id"] in drawn]
         docs = [a for a in att_rows if a["kind"] == "document"]
         from ...textfmt import to_html
         self._editor = {
@@ -95,6 +99,13 @@ class EditorPart(Signals):
             "previewEmpty": not text.strip() and not att_rows,
             "missing": sum(1 for a in att_rows if a["missing"]),
             "time": datetime.now().strftime("%H:%M"),
+            # how many random pictures go each time (0 — all), and the choices for the list
+            "pick": pick if pick < n_media else 0, "mediaCount": n_media,
+            "pickOptions": [{"key": 0, "label": self.t("pick_all")}] + [
+                {"key": k, "label": self.t("pick_one") if k == 1 else self.plural("pick_n", k)} for k in range(1, n_media)],
+            # what stayed after «as in the general variant» was changed to «own»: a copy that can be cleared at once
+            "copiedMedia": self._copied.get(("media", cid, v), "") if att_rows and media_c is None else "",
+            "copiedText": self._copied.get(("text", cid, v), "") if text.strip() and text_c is None else "",
         }
         self.editorChanged.emit()
 
@@ -112,6 +123,7 @@ class EditorPart(Signals):
         if text == cur:
             return
         self.content.set_variant(cid or None, self._variant, text)
+        self._copied.pop(("text", cid, self._variant), None)
         self.refresh_editor()
         if cid:
             self.refresh_channels()
@@ -154,6 +166,7 @@ class EditorPart(Signals):
         self.content.remove_variant(cid or None, i)
         if self._variant >= i:
             self._variant = max(0, self._variant - 1)
+        self._copied.clear()  # the numbers of the variants have moved
         self.refresh_editor()
         self.editorReset.emit()
 
@@ -165,7 +178,9 @@ class EditorPart(Signals):
     @Slot(int)
     def setMediaFrom(self, k):
         cid = self._editor_cid()
+        was = self._editor.get("mediaHint", ""), self._shown_files(cid)
         self.content.set_media_source(cid or None, self._variant, self._choice(k))
+        self._note_copy("media", cid, k, was[0] and was[1] and was[1] == self._shown_files(cid))
         self.refresh_editor()
         if cid:
             self.refresh_channels()
@@ -173,11 +188,50 @@ class EditorPart(Signals):
     @Slot(int)
     def setTextFrom(self, k):
         cid = self._editor_cid()
+        shared = self._editor.get("textHint", "")
         self.content.set_text_source(cid or None, self._variant, self._choice(k))
+        self._note_copy("text", cid, k, shared)
         self.refresh_editor()
         self.editorReset.emit()
         if cid:
             self.refresh_channels()
+
+    # ---- «own» starts from a copy of what was shown: say so and let it be cleared in one click
+    def _shown_files(self, cid) -> list:
+        return [a.file_path for a in self.content.attachments_for(cid or None, self._variant)[0]]
+
+    def _note_copy(self, what, cid, k, copied):
+        key = (what, cid, self._variant)
+        if k == -1 and copied:
+            self._copied[key] = "copy"
+        else:
+            self._copied.pop(key, None)
+
+    @Slot(str)
+    def keepCopied(self, what):
+        """«Оставить»: the copied pictures (text) are what the user wants to start from."""
+        self._copied.pop((what, self._editor_cid(), self._variant), None)
+        self.refresh_editor()
+
+    @Slot(str)
+    def clearCopied(self, what):
+        """«Начать с пустого»: the copy goes, the general variant keeps its own."""
+        cid = self._editor_cid()
+        self._copied.pop((what, cid, self._variant), None)
+        if what == "media":
+            for a in self.content.attachments_for(cid or None, self._variant)[0]:
+                self.content.remove_file(cid, a.id, self._variant)
+        else:
+            self.content.set_variant(cid or None, self._variant, "")
+        self.refresh_editor()
+        self.editorReset.emit()
+        self.refresh_channels()
+
+    @Slot(int)
+    def setPick(self, n):
+        """How many random pictures of this variant go each time; 0 — all of them."""
+        self.content.set_pick(self._editor_cid(), self._variant, max(0, n))
+        self.refresh_editor()
 
     @Slot()
     def reshufflePreview(self):
@@ -201,6 +255,7 @@ class EditorPart(Signals):
                 u.toLocalFile() if isinstance(u, QUrl) else str(u))
             if path and os.path.isfile(path):
                 self.content.add_file(cid, path, self._variant)
+                self._copied.pop(("media", cid, self._variant), None)
         self.refresh_editor()
         self.refresh_channels()
 

@@ -37,6 +37,44 @@ class Rearrange:
         self.notify("runs")
         return ""
 
+    # ------------------------------------------------------------------ one-off posts
+    def add_post(self, cid, when: datetime, variant: int | None = None, text: str | None = None) -> tuple[int, str]:
+        """A post that goes once at this time, next to what the schedule plans (which does not change).
+        variant: its text variant, None — the next in turn; text: a text of its own instead.
+        Returns (run id, error): "" | gone | off (the chat is switched off) | past."""
+        ch = self.repo.channel(cid)
+        if ch is None:
+            return 0, "gone"
+        if not ch.enabled:
+            return 0, "off"
+        when = when.replace(second=0, microsecond=0)
+        if when < self.now() + MIN_AHEAD:
+            return 0, "past"
+        rid = self.repo.add_run(cid, when)
+        self.repo.update_run(rid, extra=1, want_variant=variant, own_text=text)
+        self.notify("runs")
+        return rid, ""
+
+    def edit_post(self, run_id, when: datetime, variant: int | None = None, text: str | None = None) -> str:
+        """Another time and content for a one-off post that still waits. "" = done, otherwise: gone | past."""
+        r = self.repo.run(run_id)
+        if not self.run_editable(r) or not r.extra:
+            return "gone"
+        if when.replace(second=0, microsecond=0) != dt_parse(r.planned_at):
+            code = self.move_run(run_id, when)
+            if code:
+                return code
+        self.repo.update_run(run_id, want_variant=variant, own_text=text)
+        self.notify("runs")
+        return ""
+
+    def drop_posts(self, cid):
+        """The chat was switched off: its one-off posts will not go; the journal says why."""
+        for r in self.repo.active_runs(cid):
+            if r.extra and self.run_editable(r):
+                self._skip(r, "chat_off", dt_parse(r.original_planned_at or r.planned_at))
+        self.content.tidy_run_files()
+
     def shift_run(self, run_id, minutes: int) -> str:
         """«−5 мин» / «+5 мин»."""
         r = self.repo.run(run_id)
@@ -54,7 +92,7 @@ class Rearrange:
     def _dice_range(self, r):
         """(first, last) minute the dice may pick for this publication on its own day, or None."""
         ch = self.repo.channel(r.channel_id) if r else None
-        if not ch or not self.run_editable(r):
+        if not ch or not self.run_editable(r) or r.extra:  # a one-off post goes exactly when the user said
             return None
         s = self.schedule_for(ch)
         day = dt_parse(r.planned_at).date()
@@ -125,7 +163,9 @@ class Rearrange:
         step = 1 if direction >= 0 else -1
         d = cur.date()
         for _ in range(60):
-            days = self.schedule_days(ch, d, 1, step)
+            # a one-off post does not follow the schedule: any day will do
+            days = ([d + timedelta(days=step)] if d + timedelta(days=step) >= self.now().date() else []) if r.extra \
+                else self.schedule_days(ch, d, 1, step)
             if not days:
                 return "none"
             d = days[0]
@@ -149,6 +189,7 @@ class Rearrange:
         if not self.run_editable(r):
             return "gone"
         self._skip(r, "manual", dt_parse(r.original_planned_at or r.planned_at))
+        self.content.tidy_run_files()
         self.notify("runs")
         return ""
 
@@ -156,11 +197,13 @@ class Rearrange:
     def plan_spread(self, days: int = SPREAD_DAYS) -> tuple[list[tuple[int, datetime]], str]:
         """A draft (nothing is written): the nearest waiting publications laid evenly over the next days of their
         schedule, inside its time window, with the pause between chats. Returns (moves, error) — moves only holds
-        publications that change; error: "" | nothing | no_days."""
-        runs = [r for r in self.repo.active_runs() if self.run_editable(r) and self.repo.channel(r.channel_id)
+        publications that change; error: "" | nothing | single (one post: there is nothing to spread) | no_days."""
+        runs = [r for r in self.repo.regular_runs() if self.run_editable(r) and self.repo.channel(r.channel_id)
                 and self.repo.channel(r.channel_id).enabled]
         if not runs:
             return [], "nothing"
+        if len(runs) == 1:
+            return [], "single"
         lo, hi = self.gap()
         now = self.now()
         not_before = now + timedelta(minutes=2)

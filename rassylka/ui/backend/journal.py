@@ -10,7 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from ... import stats as stats_mod
 from ...db import dt_parse
 from ...textfmt import to_plain
-from .common import Signals, color_for, file_url, initials
+from .common import Signals, color_for, face, file_url, initials
 
 
 class JournalPart(Signals):
@@ -29,7 +29,7 @@ class JournalPart(Signals):
     # looked at, which froze the window for a second with hundreds of chats
     @Property("QVariant", notify=Signals.journalChanged)
     def journalChannels(self):
-        return [{"id": 0, "title": self.t("all_channels")}] + [{"id": c.id, "title": c.title}
+        return [{"id": 0, "title": self.t("all_channels")}] + [{"id": c.id, "title": c.title, **face(c)}
                                                                for c in self.repo.channels()]
 
     @Property("QVariant", notify=Signals.journalChanged)
@@ -72,10 +72,10 @@ class JournalPart(Signals):
         if r.status == "sent" and r.note == "delete_failed":
             err = self.t("err_delete_failed")
         if r.status == "skipped":
-            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip",
+            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip", "chat_off": "note_chat_off",
                           "blocked_skip": "note_blocked_skip",
                           "manual": "note_manual_skip"}.get(r.note or "", "note_missed_skip"))
-        extra = []
+        extra = [self.t("one_off_own" if r.own_text is not None else "one_off")] if r.extra else []
         if r.status == "sent" and r.views is not None and views:
             extra.append(self.plural("views", r.views))
         if r.status == "sent" and r.variant is not None and n_variants > 1:
@@ -144,12 +144,9 @@ class JournalPart(Signals):
         up, hist, probs = [], [], []
         active = list(self.repo.active_runs())
         # which variant each upcoming post gets (in-turn order): the chat's posts in time order
-        nxt: dict[int, list] = {}
+        nxt: dict[int, int] = {}
         for cid in {r.channel_id for r in active if r.channel_id in chans}:
-            mine = sorted((r for r in active if r.channel_id == cid), key=lambda r: r.planned_at)
-            seq = self.content.upcoming_variants(cid, len(mine))
-            if seq:
-                nxt.update({r.id: v for r, v in zip(mine, seq)})
+            nxt.update(self.content.variant_plan(cid, [r for r in active if r.channel_id == cid]))
         for r in active:
             ch = chans.get(r.channel_id)
             if not ch or (self._j_channel and r.channel_id != self._j_channel):
@@ -174,14 +171,15 @@ class JournalPart(Signals):
                 note = self.t("note_send_now")
             own = detailed and self.content.has_own(ch.id)
             var = self.t("variant_n_lower", nxt[r.id] + 1) if r.id in nxt else ""
-            details = " · ".join(x for x in (self._countdown(t), self.t("label_own" if own else "label_shared"), var, note)
-                                 if x)
+            what = (self.t("one_off_own"),) if r.own_text is not None else (
+                self.t("one_off") if r.extra else "", self.t("label_own" if own else "label_shared"), var)
+            details = " · ".join(x for x in (self._countdown(t), *what, note) if x)
             up.append({**self._row_base(r, ch), "when": self._when_long(t), "date": t.strftime("%d.%m %H:%M"),
                        "countdown": self._countdown(t), "status": r.status, "statusText": self.t(f"st_{r.status}"),
                        "note": note, "details": details, "iso": t.isoformat(timespec="minutes"),
                        "time": t.strftime("%H:%M"), "dayIso": t.date().isoformat(),
-                       "dayText": self._when_long(t).split(" · ")[0], "rule": self._days_rule(ch),
-                       "canDice": self.engine.can_reroll_run(r)})
+                       "dayText": self._when_long(t).split(" · ")[0], "rule": "" if r.extra else self._days_rule(ch),
+                       "canDice": self.engine.can_reroll_run(r), "oneOff": bool(r.extra)})
         done = self.repo.q("SELECT * FROM run WHERE status IN ('sent','error','skipped')"
                            " ORDER BY COALESCE(sent_at, planned_at) DESC LIMIT 300")
         nvar = {c.id: len(self.content.send_variants(c.id)) for c in chans.values()}
@@ -228,6 +226,7 @@ class JournalPart(Signals):
                 "views": r.views if r.views is not None else -1,
                 "viewsText": self.plural("views", r.views) if r.views is not None else "",
                 "variant": (r.variant if r.variant is not None else 0), "extra": " · ".join(extra),
+                "oneOff": bool(r.extra), "ownText": r.own_text is not None,
                 "details": " · ".join(x for x in [err] + extra if x), **self._chat_fields(cid)}
 
     def _future_item(self, r, cid, variant):
@@ -236,6 +235,7 @@ class JournalPart(Signals):
                 "dayIso": t.date().isoformat(), "time": t.strftime("%H:%M"), "when": self._when_long(t),
                 "status": r.status, "statusText": self.t(f"st_{r.status}"), "errorText": "", "link": "",
                 "views": -1, "viewsText": "", "variant": variant if variant is not None else 0, "extra": "",
+                "oneOff": bool(r.extra), "ownText": r.own_text is not None,
                 "countdown": self._countdown(t), "details": self._countdown(t), "canDice": self.engine.can_reroll_run(r),
                 **self._chat_fields(cid)}
 
@@ -250,12 +250,13 @@ class JournalPart(Signals):
         done = list(self.repo.q("SELECT * FROM run WHERE channel_id=? AND status IN ('sent','error','skipped')"
                                 " ORDER BY COALESCE(sent_at, planned_at) DESC LIMIT ?", cid, max(1, limit)))[::-1]
         active = sorted(self.repo.active_runs(cid), key=lambda r: r.planned_at)
-        seq = self.content.upcoming_variants(cid, len(active))
+        seq = self.content.variant_plan(cid, active)
         texts = self.content.send_variants(cid)
         out = [self._done_item(r, cid, nvar) for r in done]
-        for i, r in enumerate(active):
-            out.append(self._future_item(r, cid, seq[i] if seq else None))
-        kept = {r.id: r.sent_text for r in done}
+        for r in active:
+            out.append(self._future_item(r, cid, seq.get(r.id)))
+        kept = {r.id: r.sent_text if r.sent_text is not None else r.own_text for r in done}
+        kept.update({r.id: r.own_text for r in active})
         for o in out:      # the bubble: the text that went out, or the variant as it is now for what is still to go
             v = o["variant"]
             went = kept.get(o["id"])
@@ -285,10 +286,10 @@ class JournalPart(Signals):
                                  " ORDER BY COALESCE(sent_at, planned_at)", ch.id, lo, hi):
                 out.append(self._done_item(r, ch.id, nvar))
             active = sorted(self.repo.active_runs(ch.id), key=lambda r: r.planned_at)
-            seq = self.content.upcoming_variants(ch.id, len(active))
-            for i, r in enumerate(active):
+            seq = self.content.variant_plan(ch.id, active)
+            for r in active:
                 if lo <= r.planned_at < hi:
-                    out.append(self._future_item(r, ch.id, seq[i] if seq else None))
+                    out.append(self._future_item(r, ch.id, seq.get(r.id)))
         return out
 
     @Slot(str)

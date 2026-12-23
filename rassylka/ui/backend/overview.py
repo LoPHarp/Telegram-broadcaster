@@ -22,10 +22,7 @@ class OverviewPart(Signals):
         active = [r for r in self.repo.active_runs() if r.channel_id in chans]
         nxt: dict = {}
         for cid in {r.channel_id for r in active}:
-            mine = sorted((r for r in active if r.channel_id == cid), key=lambda r: r.planned_at)
-            seq = self.content.upcoming_variants(cid, len(mine))
-            if seq:
-                nxt.update({r.id: v for r, v in zip(mine, seq)})
+            nxt.update(self.content.variant_plan(cid, [r for r in active if r.channel_id == cid]))
         today = self.engine.now().date()
         groups: list[dict] = []
         first = None
@@ -34,7 +31,8 @@ class OverviewPart(Signals):
             ch, t = chans[r.channel_id], dt_parse(r.planned_at)
             item = {"runId": r.id, "cid": ch.id, "time": t.strftime("%H:%M"), "channel": ch.title,
                     "initials": initials(ch.title), "color": color_for(ch.tg_peer_id), "avatar": file_url(ch.avatar_path),
-                    "what": self._what(ch, nxt.get(r.id)), "rel": self._countdown(t), "when": self._when_long(t),
+                    "what": self.t("one_off_own") if r.own_text is not None else " · ".join(
+                        x for x in (self.t("one_off") if r.extra else "", self._what(ch, nxt.get(r.id))) if x), "rel": self._countdown(t), "when": self._when_long(t),
                     "status": r.status, "canDice": self.engine.can_reroll_run(r)}
             label = self._when_long(t).split(" · ")[0]
             if t.date() - today > timedelta(days=1):

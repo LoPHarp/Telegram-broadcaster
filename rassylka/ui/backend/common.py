@@ -8,7 +8,7 @@ from datetime import date
 from PySide6.QtCore import Property, QUrl, Signal
 
 PALETTE = ["#6A5ACD", "#2F7F7A", "#96703F", "#3C7FA0", "#8E4F6E", "#5B7A3A", "#4A5568"]
-ACCENTS = ("#5A6B7D", "#4B7FB8", "#7A2E3B", "#2F7A5B")
+ACCENTS = ("#2F6BEB", "#7A4FE0", "#C2305F", "#1F8A5B", "#C2600F", "#5A6B7D")
 ADVISED_GAP = 3  # below this pause between chats the settings warn (the user may still choose it)
 AVATAR_TTL = 24 * 3600
 LAYOUT_DEFAULTS = {"channelsW": 250, "propsW": 280, "journalH": 200, "previewW": 330,
@@ -36,6 +36,11 @@ def color_for(peer) -> str:
 
 def file_url(path: str | None) -> str:
     return QUrl.fromLocalFile(path).toString() if path and os.path.exists(path) else ""
+
+
+def face(ch) -> dict:
+    """What an Avatar needs to draw a chat."""
+    return {"avatar": file_url(ch.avatar_path), "initials": initials(ch.title), "color": color_for(ch.tg_peer_id)}
 
 
 def round_avatar(src: str, dst: str, size: int = 96) -> bool:
@@ -103,6 +108,7 @@ class Signals:
     statsChanged = Signal()
     templatesChanged = Signal()
     spreadChanged = Signal()
+    runsMoved = Signal("QVariant")  # publications changed places: the calendars show them flying to the new day
     overviewChanged = Signal()
     holdChanged = Signal()
     openPage = Signal(str)     # show a page of the layout (from the calendar legend)

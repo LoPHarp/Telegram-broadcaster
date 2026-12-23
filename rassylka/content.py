@@ -15,6 +15,8 @@ from .gateway.base import MediaFile
 from .posting import Post, classify
 from .textfmt import to_plain
 
+MEDIA = ("photo", "video")
+
 
 class Content:
     def __init__(self, repo: Repo, files_dir: str):
@@ -221,6 +223,7 @@ class Content:
         if len(shown) <= 1 or not 0 <= idx < len(shown):
             return
         self._drop_variant_name(cid, idx)
+        self._drop_from_posts(cid, idx)
         if not cid:
             self._detach_general_variant(idx)
             shown, _ = self.variants(None)
@@ -243,6 +246,15 @@ class Content:
         owner_m, own = self.media_owner(cid)
         if not cid or own:
             self._drop_media_variant(owner_m, idx)
+
+    def _drop_from_posts(self, cid, idx: int):
+        """One-off posts that wait with the number of a variant: the numbers after the removed one move; a post
+        with the removed one gets the next in turn."""
+        for r in self.repo.active_runs(cid or None):
+            if r.want_variant is None or (not cid and self._stored(r.channel_id) is not None):
+                continue
+            if r.want_variant >= idx:
+                self.repo.update_run(r.id, want_variant=None if r.want_variant == idx else r.want_variant - 1)
 
     def _detach_general_variant(self, idx: int):
         """General variant idx goes away: chats that used it keep its text and pictures as their own."""
@@ -418,7 +430,33 @@ class Content:
         name = os.path.basename(src_path)
         dst = os.path.join(self.files_dir, f"{uuid.uuid4().hex[:10]}_{name}")
         shutil.copy2(src_path, dst)
-        return self.repo.add_attachment(*self.owner(cid), dst, classify(name), name, os.path.getsize(dst), variant)
+        kind = classify(name)
+        return self.repo.add_attachment(*self.owner(cid), dst, kind, name, os.path.getsize(dst), variant,
+                                        self.pick_of(self.repo.attachments(*self.owner(cid), variant))
+                                        if kind in MEDIA else 0)
+
+    # ---- random pictures: the variant has several photos / videos and only some of them go each time
+    # (like {a|b|c} in the text). Files (documents) always go.
+    @staticmethod
+    def pick_of(rows) -> int:
+        return max((a.pick or 0 for a in rows if a.kind in MEDIA), default=0)
+
+    def set_pick(self, cid, variant: int, n: int):
+        """n random photos / videos of this variant each time; 0 — all of them."""
+        if cid:
+            self._own_variant_media(cid, variant)
+        self.repo.set_pick(*self.owner(cid), variant, int(n))
+
+    def pick_files(self, rows, rng: random.Random | None = None) -> list:
+        """The files that go this time, in their usual order. A picture whose file was deleted is not drawn while
+        there are others."""
+        media = [a for a in rows if a.kind in MEDIA]
+        n = self.pick_of(rows)
+        if not n or n >= len(media):
+            return list(rows)
+        there = [a for a in media if os.path.isfile(a.file_path)] or media
+        ids = {a.id for a in (rng or random.Random()).sample(there, min(n, len(there)))}
+        return [a for a in rows if a.kind not in MEDIA or a.id in ids]
 
     def _delete_attachment(self, att_id):
         row = self.repo.one("SELECT * FROM attachment WHERE id=?", att_id)
@@ -451,6 +489,8 @@ class Content:
     def remove_channel(self, cid):
         """The chat leaves the list with its texts, files (those no one else uses), schedule and journal."""
         files = self.repo.attachments("channel", cid, None)
+        for r in self.repo.runs(cid):
+            files += self.repo.attachments("run", r.id)
         self.repo.set(self._names_key(cid), "")
         self.repo.remove_channel(cid)
         for path in {a.file_path for a in files}:
@@ -507,7 +547,7 @@ class Content:
         else:
             tid, olds = self.repo.add_template(name, texts[variant]), []
         for a in files:
-            self.repo.add_attachment("template", tid, a.file_path, a.kind, a.name, a.size, 0)
+            self.repo.add_attachment("template", tid, a.file_path, a.kind, a.name, a.size, 0, a.pick)
         for a in olds:
             self._delete_attachment(a.id)
         return tid
@@ -532,7 +572,7 @@ class Content:
         owner = self.owner(cid)
         old = self.repo.attachments(*owner, variant)
         for a in files:
-            self.repo.add_attachment(*owner, a.file_path, a.kind, a.name, a.size, variant)
+            self.repo.add_attachment(*owner, a.file_path, a.kind, a.name, a.size, variant, a.pick)
         for a in old:
             self._delete_attachment(a.id)
 
@@ -550,7 +590,12 @@ class Content:
         self.repo.remove_template(tid)
 
     # ---- what will actually be sent
+    @staticmethod
+    def media_files(rows) -> list[MediaFile]:
+        return [MediaFile(a.file_path, a.kind, a.name or os.path.basename(a.file_path), a.size or 0) for a in rows]
+
     def effective_post(self, cid, variant: int = 0) -> Post:
+        """The post with all its pictures (which of them go is drawn in post_for_send)."""
         g = self.repo.global_post()
         ch = self.repo.channel(cid) if cid else None
         text, caption = g.text, bool(g.caption_mode)
@@ -560,8 +605,7 @@ class Content:
                 text = ch.text_override
             if ch.caption_mode_override is not None:
                 caption = bool(ch.caption_mode_override)
-        files = [MediaFile(a.file_path, a.kind, a.name or os.path.basename(a.file_path), a.size or 0) for a in atts]
-        return Post(text=text, attachments=files, caption_mode=caption)
+        return Post(text=text, attachments=self.media_files(atts), caption_mode=caption)
 
     def send_variants(self, cid) -> list[str]:
         """Texts that can go to this chat (as they are sent: general ones in simple mode)."""
@@ -595,14 +639,71 @@ class Content:
         k = usable.index(first)
         return [usable[(k + j) % len(usable)] for j in range(n)]
 
-    def post_for_send(self, cid, rng: random.Random | None = None, variant: int | None = None) -> tuple[Post, int]:
-        """The post exactly as it goes out: chosen variant with substitutions resolved. Returns (post, variant)."""
+    def post_for_send(self, cid, rng: random.Random | None = None, variant: int | None = None,
+                      files: list[str] | None = None) -> tuple[Post, int]:
+        """The post exactly as it goes out: chosen variant, substitutions resolved, random pictures drawn.
+        files: the paths drawn by an earlier attempt that sent only a part. Returns (post, variant)."""
         texts = self.send_variants(cid) if cid else self.variants(None)[0]
         idx = variant if variant is not None and 0 <= variant < len(texts) else (
             self.next_variant(cid, rng) if cid else 0)
         post = self.effective_post(cid, idx)
         post.text = spin.spin(texts[idx], rng)
+        rows, _ = self.attachments_for(cid if cid and self.detailed else None, idx)
+        same = [a for a in rows if a.file_path in files] if files else []
+        post.attachments = self.media_files(same or self.pick_files(rows, rng))
         return post, idx
+
+    # ---- one-off posts (runs with `extra`): a variant of the chat or a text and files of their own
+    def run_post(self, cid, text: str, rows) -> Post:
+        return Post(text=text, attachments=self.media_files(rows), caption_mode=self.effective_post(cid).caption_mode)
+
+    def post_for_run(self, run, rng: random.Random | None = None, partial: dict | None = None) -> tuple[Post, int | None]:
+        """The post of this publication as it goes out. partial: what an earlier attempt has already sent of it.
+        Returns (post, variant); the variant is None for a text of its own."""
+        p = partial or {}
+        if run.own_text is not None:
+            post, variant = self.run_post(run.channel_id, spin.spin(run.own_text, rng),
+                                          self.repo.attachments("run", run.id)), None
+        else:
+            want = p.get("variant") if partial else run.want_variant
+            post, variant = self.post_for_send(run.channel_id, rng, want, p.get("files"))
+        if partial:
+            post.text = p.get("text", post.text)
+        return post, variant
+
+    def variant_plan(self, cid, runs) -> dict[int, int]:
+        """{run id: variant} for the waiting publications of one chat, as far as it is known now (in turn; nothing for
+        a random order or a text of its own)."""
+        runs = sorted(runs, key=lambda r: r.planned_at)
+        n = len(self.send_variants(cid))
+        out = {r.id: r.want_variant for r in runs
+               if r.own_text is None and r.want_variant is not None and 0 <= r.want_variant < n}
+        turn = [r for r in runs if r.own_text is None and r.id not in out]
+        out.update({r.id: v for r, v in zip(turn, self.upcoming_variants(cid, len(turn)) or [])})
+        return out
+
+    def set_run_files(self, run_id, paths: list[str]):
+        """Exactly these files, in this order; new ones are copied into the app's folder."""
+        old = {a.file_path: a for a in self.repo.attachments("run", run_id)}
+        ids = []
+        for path in dict.fromkeys(paths):
+            if path in old:
+                ids.append(old.pop(path).id)
+            elif os.path.isfile(path):
+                os.makedirs(self.files_dir, exist_ok=True)
+                name = os.path.basename(path)
+                dst = os.path.join(self.files_dir, f"{uuid.uuid4().hex[:10]}_{name}")
+                shutil.copy2(path, dst)
+                ids.append(self.repo.add_attachment("run", run_id, dst, classify(name), name, os.path.getsize(dst)))
+        for a in old.values():
+            self._delete_attachment(a.id)
+        self.repo.reorder_attachments(ids)
+
+    def tidy_run_files(self):
+        """Files of one-off posts that are over (sent, skipped, failed) are not needed any more."""
+        for a in self.repo.q("SELECT a.id FROM attachment a LEFT JOIN run r ON r.id=a.owner_id WHERE a.owner_type='run'"
+                             " AND (r.id IS NULL OR r.status NOT IN ('planned','rescheduled'))"):
+            self._delete_attachment(a.id)
 
     def longest_post(self, cid) -> Post:
         """For the length check: the longest variant with the longest substitutions."""
