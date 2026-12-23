@@ -43,6 +43,7 @@ QtObject {
     // charts (validated with the dataviz checker on both panel surfaces: band, chroma, CVD, contrast)
     readonly property color chartSent: light ? "#257DE0" : "#338CED"
     readonly property color chartError: "#DC3C3D"
+    readonly property color chartViews: light ? "#7A52DB" : "#9A7BF0"
     readonly property color chartDim: light ? "#B9BEC6" : "#4A4E55"   // de-emphasised columns
     readonly property color chartGrid: lineInner
     // the preview looks like Telegram in its own day / night theme

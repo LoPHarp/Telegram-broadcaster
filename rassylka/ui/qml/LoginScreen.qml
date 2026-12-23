@@ -22,8 +22,7 @@ Item {
             spacing: 18
             Row {
                 spacing: 10
-                Rectangle { width: 22; height: 22; radius: Theme.radius; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter
-                            Icon { anchors.centerIn: parent; name: "megaphone"; size: 13; stroke: 2.6; color: "white" } }
+                Logo { s: 26; anchors.verticalCenter: parent.verticalCenter }
                 Text { text: backend.loginState === "locked" ? backend.s.sess_unlock_title
                              : backend.loginState === "offline" ? backend.s.login_offline_title
                              : backend.loginState === "noapi" ? backend.s.api_title : backend.s.login_title

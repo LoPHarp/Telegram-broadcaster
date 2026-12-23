@@ -183,6 +183,9 @@ class App:
         QApplication.setOrganizationName("Rassylka")
         from . import __version__
         QApplication.setApplicationVersion(__version__)
+        # Linux: the taskbar tells programs apart by this name (and takes the picture from <name>.desktop); without it
+        # every program started as «python run.py» falls under one button
+        QGuiApplication.setDesktopFileName("rassylka-demo" if self.args.demo else "rassylka")
         self.qapp = QApplication.instance() or QApplication(sys.argv[:1])
         self.qapp.setQuitOnLastWindowClosed(False)
         from .single import SingleInstance, key_for

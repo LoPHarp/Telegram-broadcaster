@@ -194,7 +194,7 @@ Item {
                             IconBtn { icon: "calendar"; size: 34; iconSize: 18; tip: backend.s.pt_calendar; active: root.page === "calendar"; onClicked: root.go("calendar") }
                             IconBtn { icon: "doc"; size: 34; iconSize: 18; tip: backend.s.pt_journal; active: root.page === "journal"; dot: backend.unseenErrors > 0; onClicked: root.go("journal") }
                             IconBtn { icon: "chart"; size: 34; iconSize: 18; tip: backend.s.pt_stats; active: root.page === "stats"; onClicked: root.go("stats") }
-                            IconBtn { icon: "sliders"; size: 34; iconSize: 18; tip: backend.s.settings; active: root.page === "settings"; onClicked: root.go("settings") }
+                            IconBtn { icon: "gear"; size: 34; iconSize: 18; tip: backend.s.settings; active: root.page === "settings"; onClicked: root.go("settings") }
                         }
                     }
                 }

@@ -33,11 +33,7 @@ Rectangle {
         Row {
             spacing: 8
             Layout.leftMargin: 4; Layout.rightMargin: 12
-            Rectangle {
-                width: 18; height: 18; radius: Theme.radius; color: Theme.accent
-                anchors.verticalCenter: parent.verticalCenter
-                Icon { anchors.centerIn: parent; name: "megaphone"; size: 11; stroke: 2.6; color: "white" }
-            }
+            Logo { s: 20; anchors.verticalCenter: parent.verticalCenter }
             Text { text: "Rassylka"; color: Theme.text; font.pixelSize: Theme.fs; font.weight: Font.DemiBold; font.family: Theme.font
                    anchors.verticalCenter: parent.verticalCenter }
         }
@@ -116,7 +112,7 @@ Rectangle {
                 MouseArea { id: searchMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.IBeamCursor; onClicked: root.act.palette() }
             }
         }
-        IconBtn { objectName: "gear"; icon: "gear"; size: 24; iconSize: 15; tip: backend.s.settings; Layout.rightMargin: 2
+        IconBtn { objectName: "gear"; icon: "gear"; size: 24; iconSize: 17; tip: backend.s.settings; Layout.rightMargin: 2
                   active: backend.activeTab === "settings"; onClicked: backend.activateTab("settings") }
         Item {
             implicitWidth: accRow.implicitWidth + 12; implicitHeight: 24

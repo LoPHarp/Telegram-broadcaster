@@ -66,7 +66,7 @@ Item {
         { key: "calendar", icon: "calendar", tone: "#E5628F", label: backend.s.pt_calendar },
         { key: "journal", icon: "doc", tone: "#3DB67E", label: backend.s.pt_journal, badge: backend.channelStats.errors || 0, bad: true },
         { key: "stats", icon: "chart", tone: "#D9A62E", label: backend.s.pt_stats },
-        { key: "settings", icon: "sliders", tone: "#8393AD", label: backend.s.pt_settings }
+        { key: "settings", icon: "gear", tone: "#8393AD", label: backend.s.pt_settings }
     ]
     readonly property var pageInfo: ({
         home: ["pt_home", "pt_home_sub"], ads: ["pt_ads", "pt_ads_sub"], chats: ["pt_chats", "pt_chats_sub"],

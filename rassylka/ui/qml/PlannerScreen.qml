@@ -156,7 +156,7 @@ Item {
                         }
                         Btn { icon: "bookmark"; text: backend.s.test_saved; compact: root.compact; implicitHeight: 30
                               enabled: !backend.editor.tooLong && !backend.editor.previewEmpty; onClicked: backend.sendTest() }
-                        IconBtn { icon: "sliders"; size: 30; iconSize: 17; tip: backend.s.settings; active: root.tab === "settings"
+                        IconBtn { icon: "gear"; size: 30; iconSize: 17; tip: backend.s.settings; active: root.tab === "settings"
                                   onClicked: root.go(root.tab === "settings" ? "plan" : "settings") }
                         Rectangle {
                             implicitWidth: 32; implicitHeight: 32; radius: 16; color: "transparent"

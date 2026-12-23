@@ -91,10 +91,10 @@ class SchedulePart(Signals):
             "commonCount": len(self.engine.common_channels()),
             "perDayTime": s.per_day_time, "nearest": s.nearest,
             "dayRule": self._day_rule(s),
-            "pickedDays": [{"n": i + 1, "date": d.isoformat(),
+            "pickedDays": [{"date": d.isoformat(),
                             "label": f"{self.t('wd_abbr').split(',')[d.weekday()]} {d:%d.%m.%Y}",
                             "time": t_str(s.date_times[d]) if d in s.date_times else ""}
-                           for i, d in enumerate(self._picked_days(cid, s))],
+                           for d in self._picked_days(cid, s)],
         }
         self.scheduleChanged.emit()
 
@@ -349,7 +349,6 @@ class SchedulePart(Signals):
             picked = {d for d in s.dates}
         else:
             picked = {d for d, rs in mine.items() if d >= today and any(not r.extra for r in rs)}
-        order = {d: i + 1 for i, d in enumerate(sorted(d for d in picked if d >= today))}
         if s.day_mode != "dates":
             # days where later cycles may publish (the exact day is drawn when the cycle comes)
             planned_cycles = {cycle_index(s, d) for d in picked}
@@ -396,7 +395,6 @@ class SchedulePart(Signals):
                                     for rid, cid, t in draft_to if t.date() == d],
                           "day": d.day, "date": d.isoformat(), "inMonth": d.month == first.month, "today": d == today,
                           "state": state[d], "picked": d in picked, "window": d in window and d not in picked,
-                          "n": order.get(d, 0),
                           "time": t_str(s.date_times[d]) if s.day_mode == "dates" and s.per_day_time and d in s.date_times else "",
                           "others": len(others.get(d, [])),
                           "mine": len(mine.get(d, [])), "items": items})

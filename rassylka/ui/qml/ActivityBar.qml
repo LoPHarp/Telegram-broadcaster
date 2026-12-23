@@ -25,7 +25,7 @@ Rectangle {
                   active: backend.activeTab === "account"
                   onClicked: backend.activeTab === "account" ? backend.closeTab("account") : backend.activateTab("account") }
         Item { Layout.fillHeight: true }
-        IconBtn { Layout.alignment: Qt.AlignHCenter; size: 30; iconSize: 18; icon: "sliders"; tip: backend.s.settings
+        IconBtn { Layout.alignment: Qt.AlignHCenter; size: 30; iconSize: 18; icon: "gear"; tip: backend.s.settings
                   active: backend.activeTab === "settings"
                   onClicked: backend.activeTab === "settings" ? backend.closeTab("settings") : backend.activateTab("settings") }
     }

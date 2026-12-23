@@ -34,6 +34,9 @@ def test_totals_days_chats_and_problems(repo):
     assert [p["id"] for p in s["problems"]] == [b] and s["problems"][0]["lastError"] == "write_forbidden"
     assert s["prev"]["sent"] == 1  # the one 40 days ago
     assert s["hours"][16] == 1 and s["hours"][17] == 1
+    # the same posts by weekday and hour: Friday the 11th twice, Wednesday the 9th once
+    assert s["week"][4][16] == 1 and s["week"][4][17] == 1 and s["week"][2][18] == 1 and s["weekMax"] == 1
+    assert sum(map(sum, s["week"])) == 3 and s["viewsAxis"][0] >= 150
 
 
 def test_one_chat_and_empty(repo):

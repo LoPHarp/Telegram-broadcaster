@@ -348,9 +348,11 @@ class JournalPart(Signals):
         best = tops[0] if len(tops) == 1 and top > 1 else -1  # a tie or single posts say nothing about «when»
         chans = [{"id": 0, "label": self.t("stats_all_chats")}] + [
             {"id": c.id, "label": c.title} for c in self.repo.channels()]
+        faces = {c.id: face(c) for c in self.repo.channels()}
         self._report = {
-            **s, "byDay": by_day, "problems": problems, "deltaText": delta, "deltaUp": (t["sent"] - p["sent"]) if p else 0,
-            "rateText": f'{t["rate"]} %' if t["rate"] is not None else "—", "bestHour": best, "topHourCount": top,
+            **s, "byDay": by_day, "byChat": [{**x, **faces[x["id"]]} for x in s["byChat"]], "problems": problems,
+            "deltaText": delta, "deltaUp": (t["sent"] - p["sent"]) if p else 0,
+            "rateText": f'{t["rate"]} %' if t["rate"] is not None else "—",
             "bestText": self.t("stats_best", f"{best:02d}:00", f"{(best + 1) % 24:02d}:00") if best >= 0 else "",
             "periodText": self.t("stats_range", date.fromisoformat(s["start"]).strftime("%d.%m.%Y"),
                                  date.fromisoformat(s["end"]).strftime("%d.%m.%Y")),

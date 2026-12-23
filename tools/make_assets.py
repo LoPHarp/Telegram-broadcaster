@@ -1,33 +1,36 @@
-"""Generates the app icon (png/ico) and the noise texture. Run once; outputs are committed."""
+"""Generates the app icon (png / ico, from rassylka/assets/icon.svg) and the noise texture. Outputs are committed.
+
+    QT_QPA_PLATFORM=offscreen python tools/make_assets.py
+"""
+import io
 import random
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
+from PySide6.QtCore import QBuffer, QIODevice, QRectF, Qt
+from PySide6.QtGui import QGuiApplication, QImage, QPainter
+from PySide6.QtSvg import QSvgRenderer
 
 OUT = Path(__file__).resolve().parents[1] / "rassylka" / "assets"
-OUT.mkdir(parents=True, exist_ok=True)
+app = QGuiApplication([])
 
 
-def icon(size=512):
-    s = size
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, s - 1, s - 1], radius=int(s * 0.22), fill=(23, 23, 26, 255))
-    # brushed steel rim
-    for i in range(6):
-        c = 200 - i * 14
-        d.rounded_rectangle([i, i, s - 1 - i, s - 1 - i], radius=int(s * 0.22) - i, outline=(c, c + 3, c + 8, 255))
-    # paper plane: red wing + silver wing
-    p = lambda x, y: (int(x * s), int(y * s))  # noqa: E731
-    d.polygon([p(.18, .50), p(.82, .22), p(.46, .60)], fill=(230, 57, 70, 255))
-    d.polygon([p(.46, .60), p(.82, .22), p(.62, .80)], fill=(201, 204, 209, 255))
-    d.polygon([p(.46, .60), p(.62, .80), p(.48, .78)], fill=(138, 141, 147, 255))
-    return img
+def icon(size: int) -> Image.Image:
+    im = QImage(size, size, QImage.Format.Format_ARGB32)
+    im.fill(Qt.GlobalColor.transparent)
+    p = QPainter(im)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    QSvgRenderer(str(OUT / "icon.svg")).render(p, QRectF(0, 0, size, size))
+    p.end()
+    buf = QBuffer()
+    buf.open(QIODevice.OpenModeFlag.WriteOnly)
+    im.save(buf, "PNG")
+    return Image.open(io.BytesIO(bytes(buf.data())))
 
 
-ic = icon()
-ic.save(OUT / "icon.png")
-ic.save(OUT / "icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+icon(512).save(OUT / "icon.png")
+SIZES = (16, 24, 32, 48, 64, 128, 256)
+icon(256).save(OUT / "icon.ico", sizes=[(s, s) for s in SIZES], append_images=[icon(s) for s in SIZES[:-1]])
 
 rnd = random.Random(1)
 n = Image.new("L", (256, 256))

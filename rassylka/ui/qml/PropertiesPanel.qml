@@ -171,7 +171,7 @@ Rectangle {
                                 radius: Theme.radius; color: Theme.bg; border.color: Theme.border
                                 RowLayout {
                                     anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 4; spacing: 8
-                                    NumBadge { n: modelData.n }
+                                    Icon { name: "calendar"; size: 14; color: Theme.info; Layout.leftMargin: 4 }
                                     Text { Layout.fillWidth: true; text: modelData.label; color: Theme.text; elide: Text.ElideRight
                                            font.pixelSize: Theme.fs; font.family: Theme.mono }
                                     TimeField {

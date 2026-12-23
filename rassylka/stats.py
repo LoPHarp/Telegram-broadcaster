@@ -93,12 +93,16 @@ def compute(repo: Repo, now: datetime, period: str = "30", channel_id: int | Non
                        for x in rows if x["errors"]), key=lambda x: (-x["errors"], x["rate"] or 0))
     # when posts went out: hour of day, for the «best time» hint
     hours = [0] * 24
+    week = [[0] * 24 for _ in range(7)]  # Monday first
     for r in cur:
         if r.status == "sent" and r.sent_at:
-            hours[dt_parse(r.sent_at).hour] += 1
+            t_sent = dt_parse(r.sent_at)
+            hours[t_sent.hour] += 1
+            week[t_sent.weekday()][t_sent.hour] += 1
     return {"period": period, "days": days, "start": start.isoformat(), "end": today.isoformat(), "weekly": weekly,
             "totals": t, "prev": p if PERIODS.get(period) else None, "byDay": list(buckets.values()),
-            "byChat": by_chat, "problems": problems, "hours": hours,
+            "byChat": by_chat, "problems": problems, "hours": hours, "week": week,
+            "weekMax": max(map(max, week)), "viewsAxis": list(nice_axis(max(b["views"] for b in buckets.values()))),
             "axis": list(nice_axis(max((b["sent"] + b["errors"] for b in buckets.values()), default=0))),
             "maxChat": max((x["sent"] + x["errors"] for x in rows), default=0)}
 
