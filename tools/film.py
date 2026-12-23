@@ -48,7 +48,7 @@ SAY = {
            "editor": "Пишете объявление один раз", "roll": "Подстановки меняют слова в каждом посте",
            "random": "Каждый чат получает немного другой текст", "time": "Время выбирает кубик, в ваших пределах",
            "spread": "«Раскидать»: посты сами разлетаются по дням", "done": "«Готово»: каждый пост улетел в свой день",
-           "settings": "Паузы, часы активности и запретные дни настраиваются", "drag": "Или перетащите пост мышью",
+           "settings": "Настройки: паузы, часы активности, вид окна", "drag": "Или перетащите пост мышью",
            "wait": "Пост ждёт своего времени", "timer": "Время подошло: пост ушёл в Telegram сам", "pause": "Между чатами пауза, как у живого человека",
            "stats": "Статистика: дни, часы, просмотры, чаты", "looks": "Четыре вида окна, тёмная и светлая тема",
            "end": "Windows и Linux  ·  Python, Qt Quick, Telethon", "subs": "подписчиков", "today": "сегодня",
@@ -58,7 +58,7 @@ SAY = {
            "editor": "Write the ad once", "roll": "Substitutions change the words in every post",
            "random": "Every chat gets a slightly different text", "time": "A die picks the time, within your limits",
            "spread": "Auto-spread: the posts fly to their days", "done": "Done: every post is on its way to its day",
-           "settings": "Pauses, active hours and days off are up to you", "drag": "Or drag a post with the mouse",
+           "settings": "Settings: pauses, active hours, the look of the window", "drag": "Or drag a post with the mouse",
            "wait": "A post waits for its time", "timer": "Time is up: the post goes to Telegram by itself", "pause": "A pause between chats, as a person would do",
            "stats": "Statistics: days, hours, views, chats", "looks": "Four layouts, a dark and a light theme",
            "end": "Windows and Linux  ·  Python, Qt Quick, Telethon", "subs": "subscribers", "today": "today",
@@ -516,8 +516,10 @@ async def settings(f, ids):
     f.say("settings")
     f.cursor = False
     await f.cut(lambda: f.qml("mainScreen.goto('settings')"))
-    f.look(800, 400, 1.25, 2.4)
-    await asyncio.sleep(2.6)
+    f.look(800, 400, 1.25, 1.6)
+    await asyncio.sleep(1.9)
+    f.qml("mainScreen.settingsPage.section = 8")
+    await asyncio.sleep(2.4)
 
 
 async def drag(f, ids):
@@ -726,14 +728,15 @@ async def stats(f, ids):
     await f.cut(lambda: (b.setSetting("uiVariant", "classic"), QTimer.singleShot(400, lambda: b.activateTab("stats"))), 1.0)
     f.b.setStatsPeriod("7")
     f.b.setStatsPeriod("30")       # the figures grow in once more, in view
-    # the software renderer does not cut line icons at the edge of a scrolled page: these would show above it
-    for i in f.walk(f.named("statsFlick")):
-        if i.property("name") == "warn" and i.property("size") == 13:
-            i.setProperty("visible", False)
     f.look(865, 440, 1.24, 1.4)
     await asyncio.sleep(2.2)
     fl = f.named("statsFlick")
     far = min(560.0, fl.property("contentHeight") - fl.height())
+    # the software renderer does not cut line icons at the edge of a scrolled page: these would show above it
+    for i in list(f.walk(fl)):
+        if i.property("paths") is not None and i.property("stroke") is not None:
+            i.setProperty("visible", False)
+    await asyncio.sleep(0.05)
     await f.run(1.8, lambda k: fl.setProperty("contentY", far * ease(k)))
     await asyncio.sleep(1.7)
 

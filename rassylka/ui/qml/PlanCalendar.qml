@@ -137,7 +137,20 @@ Rectangle {
                                 model: cell.drafts.slice(0, cell.nDraft)
                                 PostLine { it: modelData; width: parent.width; tone: Theme.ok; strong: true }
                             }
-                            Text { visible: cell.total > cell.nRows + cell.nDraft && cell.slots > 0; width: parent.width; elide: Text.ElideRight
+                            // room for one line only: whose posts these are says more than their number
+                            Row {
+                                id: few
+                                visible: cell.nRows + cell.nDraft === 0 && cell.total > 0
+                                spacing: 3
+                                readonly property int room: Math.max(1, Math.floor((grid.cw - 40) / 18))
+                                readonly property var faces: cell.drafts.concat(cell.rows)
+                                Repeater { model: few.visible ? few.faces.slice(0, few.room) : []
+                                           Avatar { size: 15; source: modelData.avatar || ""; initials: (modelData.initials || "?").charAt(0); color: modelData.color || "#4A5568"
+                                                    opacity: modelData.ghost ? 0.4 : modelData.mine === false ? 0.55 : 1 } }
+                                Text { visible: few.faces.length > few.room; text: "+" + (few.faces.length - few.room); font.pixelSize: 10; font.family: Theme.font
+                                       anchors.verticalCenter: parent.verticalCenter; color: cell.c.picked ? "#DCE7FF" : Theme.text2 }
+                            }
+                            Text { visible: !few.visible && cell.total > cell.nRows + cell.nDraft && cell.slots > 0; width: parent.width; elide: Text.ElideRight
                                    text: Theme.tr("plan_more", [cell.total - cell.nRows - cell.nDraft])
                                    color: cell.c.picked ? "#DCE7FF" : cell.c.state === "busy" ? Theme.errorText : Theme.text2; font.pixelSize: 10; font.family: Theme.font }
                             Text { visible: cell.c.state === "advised" && !cell.c.picked && cell.total === 0; text: backend.s.plan_legend_advised

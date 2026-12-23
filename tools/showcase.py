@@ -1,6 +1,7 @@
 """A busy invented account for the pictures and the video: fourteen chats, a full month, history with views.
 
-Used by tools/film.py; --demo itself stays small. Nothing here talks to Telegram.
+Used by tools/film.py and tools/readme_shots.py; --demo itself stays small. Nothing here talks to Telegram.
+To look around in it:  python tools/showcase.py [ru|en]
 """
 import random
 from datetime import datetime, timedelta
@@ -83,3 +84,30 @@ def plan(app, heap: bool = False):
             day = 1 + k % 2 if heap else 1 + (k * 2) % 7 + week * 7
             repo.add_run(c.id, (now + timedelta(days=day)).replace(hour=9 + (k * 3 + week) % 11, minute=(k * 13 + week * 7) % 60))
     app.backend.refresh_all()
+
+
+def main():
+    import asyncio
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from rassylka.app import App
+    lang = sys.argv[1] if len(sys.argv) > 1 else "ru"
+    app = App(["--demo", "--demo-instant"])
+
+    async def later():
+        while app.backend.screen != "main":
+            await asyncio.sleep(0.1)
+        app.backend.setLang(lang)
+        app.backend.setSetting("uiVariant", "classic")
+        fill(app, lang)
+
+    with app.loop:
+        app.loop.create_task(app.backend.start())
+        app.loop.create_task(later())
+        app.loop.run_forever()
+        app.shutdown()
+
+
+if __name__ == "__main__":
+    main()

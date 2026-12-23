@@ -133,7 +133,8 @@ Rectangle {
                                            Btn { implicitHeight: 26; text: modelData.label; onClicked: root.action(modelData.key) } } } }
                     }
                 }
-                Text { visible: (root.ov.attention || []).length === 0; text: backend.s.ov_all_ok; color: Theme.ok; font.pixelSize: Theme.fs; font.family: Theme.font }
+                Text { visible: (root.ov.attention || []).length === 0; text: backend.s.ov_all_ok; color: Theme.ok; font.pixelSize: Theme.fs; font.family: Theme.font
+                       Layout.fillWidth: true; width: parent.width; wrapMode: Text.WordWrap }
             }
         }
     }
