@@ -198,7 +198,7 @@ Item {
                 Text { text: backend.s.media_title; color: Theme.text; font.pixelSize: Theme.fs; font.weight: Font.DemiBold; font.family: Theme.font }
                 ComboX {
                     visible: root.showSources
-                    implicitWidth: 230
+                    Layout.fillWidth: true; Layout.maximumWidth: 260; Layout.minimumWidth: 90
                     textRole: "label"
                     model: root.ed.mediaOptions || []
                     currentIndex: {
@@ -210,11 +210,9 @@ Item {
                 }
                 InfoTip { size: 14; text: backend.s.media_i }
                 Item { Layout.fillWidth: true }
-                CheckBoxX { visible: (root.ed.atts || []).length > 0; text: backend.s.caption_mode; fontSize: Theme.fs
-                            textColor: Theme.text; checked: root.ed.caption === true; onToggled: (v) => backend.setCaptionMode(v) }
-                InfoTip { visible: (root.ed.atts || []).length > 0; size: 14; text: Theme.tr("caption_i", [root.ed.captionLimit]) }
             }
         }
+        CopiedBar { what: "media"; on: (root.ed.copiedMedia || "") !== ""; text: backend.s.copied_media }
         AttachmentStrip { Layout.fillWidth: true; Layout.preferredHeight: 88; readOnly: root.mediaShared }
         Rectangle {
             visible: root.mediaShared && (root.ed.mediaHint || "") !== ""
@@ -223,6 +221,42 @@ Item {
             Text { id: mh; x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap
                    text: root.ed.mediaHint || ""; color: Theme.text2
                    font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+        }
+        // how the pictures go: all or some at random, with the text as their caption or apart
+        // (two rows when the editor is narrow, so that nothing runs over the edge)
+        Rectangle {
+            objectName: "sendOptions"
+            visible: (root.ed.atts || []).length > 0
+            Layout.fillWidth: true; Layout.preferredHeight: how.implicitHeight + 12
+            color: Theme.panel
+            GridLayout {
+                id: how
+                readonly property bool canPick: (root.ed.mediaCount || 0) > 1
+                x: 12; y: 4; width: parent.width - 24
+                columns: canPick && root.width < 575 ? 1 : 2; rowSpacing: 6; columnSpacing: 20
+                RowLayout {
+                    visible: how.canPick; spacing: 8; Layout.fillWidth: how.columns === 1
+                    Text { text: backend.s.pick_label; color: Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font }
+                    ComboX {
+                        objectName: "pickBox"
+                        Layout.preferredWidth: 190; Layout.maximumWidth: 190; Layout.fillWidth: true
+                        enabled: !root.mediaShared; opacity: enabled ? 1 : 0.6
+                        textRole: "label"
+                        model: root.ed.pickOptions || []
+                        currentIndex: Math.max(0, root.ed.pick || 0)
+                        onActivated: (i) => backend.setPick(root.ed.pickOptions[i].key)
+                    }
+                    InfoTip { size: 14; text: backend.s.pick_i }
+                }
+                RowLayout {
+                    spacing: 8; Layout.fillWidth: true
+                    CheckBoxX { text: backend.s.caption_mode; fontSize: Theme.fs; textColor: Theme.text
+                                Layout.preferredWidth: Math.min(implicitWidth, how.width - 30)
+                                checked: root.ed.caption === true; onToggled: (v) => backend.setCaptionMode(v) }
+                    InfoTip { size: 14; text: Theme.tr("caption_i", [root.ed.captionLimit]) }
+                    Item { Layout.fillWidth: true }
+                }
+            }
         }
         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.borderStrong }
         // ── 3. text: formatting (left, large), then the text itself
@@ -265,6 +299,7 @@ Item {
             Text { id: th; x: 12; width: parent.width - 24; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap
                    text: root.ed.textHint || ""; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
         }
+        CopiedBar { what: "text"; on: (root.ed.copiedText || "") !== ""; text: backend.s.copied_text }
         // editor with line numbers
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -333,6 +368,26 @@ Item {
 
     SpinDialog { id: spinDlg; onDone: (s, e, t) => root.replaceRange(s, e, t) }
 
+    // «own» after «as in the general variant» starts from a copy: say so, and one click starts from empty
+    component CopiedBar: Rectangle {
+        id: cb
+        property string what: ""
+        property bool on: false
+        property string text: ""
+        objectName: "copied_" + what
+        visible: on
+        Layout.fillWidth: true; Layout.preferredHeight: cbRow.implicitHeight + 12
+        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
+        Rectangle { width: 3; height: parent.height; color: Theme.accent }
+        RowLayout {
+            id: cbRow
+            x: 12; width: parent.width - 20; anchors.verticalCenter: parent.verticalCenter; spacing: 8
+            Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: cb.text; color: Theme.text
+                   font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+            Btn { text: backend.s.copied_clear; icon: "trash"; onClicked: backend.clearCopied(cb.what) }
+            Btn { text: backend.s.copied_keep; kind: "ghost"; onClicked: backend.keepCopied(cb.what) }
+        }
+    }
     component FmtBtn: Rectangle {
         id: fb
         property string label: ""

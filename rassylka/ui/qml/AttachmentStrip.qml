@@ -25,7 +25,8 @@ Rectangle {
         if (p) parts.push(Theme.tr("att_photos", [p]))
         if (v) parts.push(Theme.tr("att_videos", [v]))
         if (d) parts.push(Theme.tr("att_docs", [d]))
-        if (p + v > 1) parts.push(backend.s.att_album)
+        if (backend.editor.pick > 0) parts.push(Theme.tr("pick_badge", [backend.editor.pick, p + v]))
+        else if (p + v > 1) parts.push(backend.s.att_album)
         return parts.join(" · ")
     }
 

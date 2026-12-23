@@ -33,7 +33,7 @@ Rectangle {
                    text: root.ed.spin ? Theme.tr("spin_combos", [root.ed.combos])
                        : (root.ed.variants || 1) > 1 ? Theme.tr("variant_n", [(root.ed.variant || 0) + 1]) : backend.s.preview_like_tg
                    color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
-            IconBtn { visible: root.ed.spin === true; icon: "dice"; size: 20; iconSize: 12; tip: backend.s.preview_reshuffle
+            IconBtn { visible: root.ed.spin === true || root.ed.pick > 0; icon: "dice"; size: 20; iconSize: 12; tip: backend.s.preview_reshuffle
                       onClicked: backend.reshufflePreview() }
         }
     }
