@@ -5,7 +5,7 @@ import QtQuick.Layouts
 // Calendar of all channels in the centre (opened from the «Расписание» icon).
 Rectangle {
     id: root
-    color: Theme.bg
+    color: Theme.bg; radius: 9
     readonly property var cal: backend.bigCalendar
     function bc(b) {
         return b === "planned" ? Theme.info : b === "sent" ? Theme.ok : b === "rescheduled" ? Theme.warn
@@ -69,15 +69,14 @@ Rectangle {
                         border.color: Theme.lineInner
                         Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; visible: c.inMonth
                                     border.width: c.border ? 1 : 0; border.color: root.bc(c.border); opacity: 0.7 }
-                        Rectangle { anchors.fill: parent; anchors.margins: 1; color: "transparent"; border.color: Theme.info; border.width: 2
-                                    visible: c.today }
-                        Rectangle { visible: c.today; x: 4; y: 2; width: 26; height: 24; radius: 12; color: Theme.info }
-                        Text { x: 4; y: c.today ? 2 : 4; width: c.today ? 26 : 20; height: c.today ? 24 : 18
+                        // today: a square frame around the number, the number bold
+                        Rectangle { visible: c.today; x: 4; y: 3; width: 26; height: 21; radius: 3; color: "transparent"; border.color: Theme.text; border.width: 2 }
+                        Text { x: 4; y: c.today ? 3 : 4; width: c.today ? 26 : 20; height: c.today ? 21 : 18
                                horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
-                               text: c.day; color: c.today ? "white" : c.inMonth && !c.blocked ? Theme.text : Theme.text3
-                               font.pixelSize: c.today ? 16 : Theme.fsSmall; font.bold: c.today === true
+                               text: c.day; color: c.inMonth && !c.blocked ? Theme.text : Theme.text3
+                               font.pixelSize: c.today ? 13 : Theme.fsSmall; font.bold: c.today === true
                                font.family: Theme.font; font.strikeout: c.blocked === true && c.inMonth }
-                        Text { visible: c.today === true; x: 34; y: 7; text: backend.s.today; color: Theme.info; font.pixelSize: 10; font.family: Theme.font }
+                        Text { visible: c.today === true; x: 34; y: 7; text: backend.s.today; color: Theme.text2; font.pixelSize: 10; font.family: Theme.font }
                         Text { visible: c.blocked === true && c.inMonth; anchors.right: parent.right; anchors.rightMargin: 6; y: 6
                                text: backend.s.legend_blocked; color: Theme.text3; font.pixelSize: 10; font.family: Theme.font }
                         Column {
@@ -87,14 +86,16 @@ Rectangle {
                             Repeater {
                                 model: c.items
                                 Row {
-                                    spacing: 4; width: parent.width
+                                    spacing: 4; width: parent.width; height: 16
                                     Rectangle { width: 7; height: 7; radius: 2; anchors.verticalCenter: parent.verticalCenter
                                                 color: modelData.status === "skipped" ? "transparent" : root.bc(modelData.status)
                                                 border.width: modelData.status === "skipped" ? 1.5 : 0; border.color: Theme.text2 }
                                     Text { id: tm; text: modelData.time; color: Theme.text2; font.pixelSize: 10; font.family: Theme.mono
                                            anchors.verticalCenter: parent.verticalCenter }
+                                    Avatar { size: 14; source: modelData.avatar || ""; initials: (modelData.initials || "?").charAt(0); color: modelData.color || "#4A5568"
+                                             anchors.verticalCenter: parent.verticalCenter }
                                     Text { text: modelData.channel; color: Theme.text; font.pixelSize: Theme.fsSmall; font.family: Theme.font
-                                           elide: Text.ElideRight; width: parent.width - tm.width - 19 }
+                                           anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight; width: parent.width - tm.width - 37 }
                                 }
                             }
                         }
@@ -137,7 +138,7 @@ Rectangle {
                     { key: "skipped", t: backend.s.legend_skipped, c: Theme.text2, k: "ring" },
                     { key: "window", t: backend.s.legend_window, c: Theme.cycleWindow, k: "box" },
                     { key: "blocked", t: backend.s.legend_blocked, c: Theme.text3, k: "off" },
-                    { key: "today", t: backend.s.legend_today_cell, c: Theme.info, k: "today" },
+                    { key: "today", t: backend.s.legend_today_cell, c: Theme.text, k: "today" },
                     { key: "outmonth", t: backend.s.legend_outmonth, c: Theme.outMonth, k: "box" }]
                 Rectangle {
                     objectName: "legend_" + modelData.key
@@ -152,7 +153,7 @@ Rectangle {
                                         color: modelData.k === "ring" ? "transparent" : modelData.c
                                         border.width: modelData.k === "ring" ? 1.5 : 0; border.color: modelData.c }
                             Rectangle { visible: modelData.k === "box"; anchors.fill: parent; radius: 2; color: modelData.c; border.color: Theme.borderStrong }
-                            Rectangle { visible: modelData.k === "today"; anchors.fill: parent; radius: 7; color: modelData.c }
+                            Rectangle { visible: modelData.k === "today"; anchors.fill: parent; radius: 2; color: "transparent"; border.color: modelData.c; border.width: 1.5 }
                             Text { visible: modelData.k === "off"; anchors.centerIn: parent; text: "1"; color: modelData.c; font.strikeout: true
                                    font.pixelSize: Theme.fsSmall; font.family: Theme.font }
                         }
@@ -188,9 +189,11 @@ Rectangle {
                 }
                 Repeater {
                     model: info.cellData ? info.cellData.items : []
-                    Text { width: infoCol.width; wrapMode: Text.WordWrap; color: modelData.status === "error" ? Theme.errorText : Theme.text2
-                           font.pixelSize: Theme.fsSmall; font.family: Theme.font
-                           text: modelData.time + "  " + modelData.channel + " — " + modelData.statusText + (modelData.why ? ": " + modelData.why : "") }
+                    Row { spacing: 8; width: infoCol.width
+                    Avatar { id: ia; size: 18; source: modelData.avatar || ""; initials: modelData.initials || "?"; color: modelData.color || "#4A5568" }
+                    Text { width: parent.width - 26; wrapMode: Text.WordWrap; color: modelData.status === "error" ? Theme.errorText : Theme.text2
+                           font.pixelSize: Theme.fsSmall; font.family: Theme.font; anchors.verticalCenter: ia.verticalCenter
+                           text: modelData.time + "  " + modelData.channel + " — " + modelData.statusText + (modelData.why ? ": " + modelData.why : "") } }
                 }
                 Flow {
                     width: parent.width; spacing: 8

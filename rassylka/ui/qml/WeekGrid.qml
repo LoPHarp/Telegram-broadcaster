@@ -60,11 +60,12 @@ Item {
                     Item {
                         width: root.dayW; height: parent.height
                         readonly property bool today: modelData.iso === root.todayIso
-                        Rectangle { visible: parent.today; anchors.fill: parent; anchors.margins: 3; radius: 8; color: Theme.accentSoft }
                         Column { anchors.centerIn: parent; spacing: 0
                             Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.wd; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font }
-                            Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.num; font.pixelSize: Theme.fsText + 1; font.family: Theme.font
-                                   font.weight: Font.DemiBold; color: parent.parent.today ? Theme.selText : Theme.text } }
+                            Text { id: dn; anchors.horizontalCenter: parent.horizontalCenter; text: modelData.num; font.pixelSize: Theme.fsText + 1; font.family: Theme.font
+                                   font.weight: parent.parent.today ? Font.Bold : Font.DemiBold; color: Theme.text
+                                   Rectangle { visible: dn.parent.parent.today; anchors.centerIn: parent; width: 28; height: 21; radius: 3; color: "transparent"
+                                               border.color: Theme.text; border.width: 2 } } }
                     }
                 }
             }
@@ -185,6 +186,21 @@ Item {
             }
             Text { visible: list.count === 0; anchors.centerIn: parent; text: backend.s.no_channels; color: Theme.text2
                    font.pixelSize: Theme.fs; font.family: Theme.font }
+        }
+    }
+    // what the auto-spread moves where
+    MoveFlight {
+        anchors.fill: parent; z: 40; clip: true
+        tick: [root.days, list.contentY, list.count, list.y]
+        cellAt: function (iso, cid) {
+            var col = -1, top = list.mapToItem(root, 0, 0).y
+            for (var i = 0; i < root.days.length; ++i) if (root.days[i].iso === iso) col = i
+            if (col < 0) return null
+            for (var k = 0; k < list.count; ++k) {
+                var it = list.itemAtIndex(k)
+                if (it && it.cid === cid) return { x: root.nameW + col * root.dayW + 3, y: top + it.y - list.contentY + 3, w: root.dayW - 6, h: it.height - 6 }
+            }
+            return null
         }
     }
 }

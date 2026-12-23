@@ -16,7 +16,7 @@ RowLayout {
                 Text { text: backend.s.pt_for; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font }
                 ComboX {
                     id: forBox
-                    Layout.fillWidth: true
+                    Layout.fillWidth: true; implicitHeight: 30
                     textRole: "title"
                     model: backend.scheduleTargets
                     function sync() { for (var i = 0; i < model.length; ++i) if (model[i].key === backend.activeTab) { currentIndex = i; return } currentIndex = 0 }

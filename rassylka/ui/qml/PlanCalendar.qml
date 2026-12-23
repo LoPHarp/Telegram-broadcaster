@@ -13,6 +13,18 @@ Rectangle {
     readonly property color freeC: Theme.info
     readonly property color advisedC: Theme.ok
 
+    // one post in a day: the chat's picture, the time, the name
+    component PostLine: Row {
+        id: pl
+        property var it: ({})
+        property color tone: Theme.text
+        property bool strike: false
+        property bool strong: false
+        height: 15; spacing: 4
+        Avatar { size: 13; source: pl.it.avatar || ""; initials: (pl.it.initials || "?").charAt(0); color: pl.it.color || "#4A5568"; anchors.verticalCenter: parent.verticalCenter }
+        Text { width: pl.width - 17; elide: Text.ElideRight; anchors.verticalCenter: parent.verticalCenter; text: pl.it.time + " " + pl.it.channel; color: pl.tone
+               font.pixelSize: 10; font.family: Theme.font; font.strikeout: pl.strike; font.weight: pl.strong ? Font.DemiBold : Font.Normal }
+    }
     function tint(c, a) { return Qt.rgba(c.r, c.g, c.b, a) }
     function stateColor(st) { return st === "busy" ? busyC : st === "advised" ? advisedC : st === "free" ? freeC : Theme.text3 }
 
@@ -49,8 +61,14 @@ Rectangle {
                 Item {
                     id: cell
                     readonly property var c: modelData
-                    readonly property var mineItems: c.items.filter(function (it) { return it.mine })
-                    readonly property int slots: Math.max(0, Math.floor((grid.ch - 40) / 14))
+                    // posts of the chosen chats first, then the others (paler); what does not fit is counted
+                    readonly property var rows: c.items.filter(function (it) { return it.mine }).concat(c.items.filter(function (it) { return !it.mine }))
+                    readonly property var drafts: c.draft || []
+                    readonly property int slots: Math.max(0, Math.floor((grid.ch - 36) / 16))
+                    readonly property int total: rows.length + drafts.length
+                    readonly property int fit: total <= slots ? slots : Math.max(0, slots - 1)     // the last line says «ещё N»
+                    readonly property int nDraft: Math.min(drafts.length, fit)
+                    readonly property int nRows: Math.min(rows.length, fit - nDraft)
                     readonly property bool pickable: c.state !== "past" && c.state !== "blocked" && root.cal.canPick === true
                     width: grid.cw; height: grid.ch
                     Rectangle {
@@ -66,17 +84,18 @@ Rectangle {
                         border.width: cell.c.picked || cellMa.containsMouse && cell.pickable ? 2 : 1.5
                         border.color: cell.c.picked ? Theme.text
                                     : cell.c.window ? Theme.accent
-                                    : cell.c.today ? Theme.text2
                                     : cell.c.state === "past" || cell.c.state === "blocked" ? Theme.borderStrong
                                     : root.tint(root.stateColor(cell.c.state), cellMa.containsMouse ? 1 : 0.8)
-                        Rectangle { visible: cell.c.today; x: 3; y: (grid.ch < 52 ? (parent.height - height) / 2 : 3)
-                                    width: 28; height: Math.min(28, parent.height - 4); radius: 14; color: Theme.info }
+                        // today: a square frame around the number, the number bold
+                        Rectangle { visible: cell.c.today; anchors.centerIn: num; width: 26; height: 22; radius: 3
+                                    color: "transparent"; border.color: Theme.text; border.width: 2 }
                         Text {
-                            x: cell.c.today ? 3 : 8; y: grid.ch < 52 ? (parent.height - height) / 2 : (cell.c.today ? 7 : 6)
-                            width: cell.c.today ? 28 : implicitWidth; horizontalAlignment: Text.AlignHCenter
+                            id: num
+                            x: cell.c.today ? 5 : 8; y: grid.ch < 52 ? (parent.height - height) / 2 : 6
+                            width: cell.c.today ? 26 : implicitWidth; horizontalAlignment: Text.AlignHCenter
                             text: cell.c.day
-                            color: cell.c.today ? "white" : cell.c.state === "past" || cell.c.state === "blocked" || !cell.c.inMonth ? Theme.text3 : Theme.text
-                            font.pixelSize: cell.c.today ? 17 : 14; font.weight: cell.c.today ? Font.Bold : Font.Normal; font.family: Theme.font
+                            color: cell.c.state === "past" || cell.c.state === "blocked" || !cell.c.inMonth ? Theme.text3 : Theme.text
+                            font.pixelSize: 14; font.weight: cell.c.today ? Font.Bold : Font.Normal; font.family: Theme.font
                             font.strikeout: cell.c.state === "blocked"
                         }
                         // picked: a round badge with the order of this publication (1, 2, 3… by date)
@@ -86,40 +105,39 @@ Rectangle {
                         Icon { visible: cell.c.picked && cell.c.n === 0; anchors.right: parent.right; anchors.top: parent.top
                                anchors.margins: grid.ch < 52 ? (parent.height - 14) / 2 : 6
                                name: "check"; size: 14; stroke: 2.6; color: "white" }
-                        // low window: only dots — my publications (white) and other chats (red if busy)
+                        // low window: only the pictures of the chats
                         Row {
                             visible: grid.ch < 52
-                            anchors.right: parent.right; anchors.rightMargin: cell.c.picked ? 28 : 8
+                            anchors.right: parent.right; anchors.rightMargin: cell.c.picked ? 33 : 8
                             anchors.verticalCenter: parent.verticalCenter; spacing: 3
-                            Repeater { model: Math.min(3, cell.c.mine)
-                                       Rectangle { width: 5; height: 5; radius: 3; color: Theme.text } }
-                            Repeater { model: Math.min(3, (cell.c.draft || []).length)
-                                       Rectangle { width: 5; height: 5; radius: 3; color: "transparent"; border.color: Theme.accent; border.width: 1.5 } }
-                            Repeater { model: cell.c.state === "past" ? 0 : Math.min(3, cell.c.others)
-                                       Rectangle { width: 5; height: 5; radius: 3
-                                                   color: cell.c.state === "busy" ? Theme.errorText : Theme.text3 } }
+                            readonly property int room: Math.max(0, Math.floor((grid.cw - (cell.c.picked ? 72 : 42)) / 17))
+                            readonly property var faces: cell.drafts.concat(cell.rows.filter(function (it) { return !it.ghost }))
+                            Repeater { model: parent.faces.slice(0, parent.room)
+                                       Avatar { size: 14; source: modelData.avatar || ""; initials: (modelData.initials || "?").charAt(0); color: modelData.color || "#4A5568"
+                                                opacity: modelData.mine === false ? 0.55 : 1
+                                                Rectangle { visible: index < cell.drafts.length; anchors.fill: parent; anchors.margins: -2; radius: 4; color: "transparent"; border.color: Theme.ok; border.width: 1.5 } } }
+                            Text { visible: parent.faces.length > parent.room; text: "+" + (parent.faces.length - parent.room); font.pixelSize: 10; font.family: Theme.font
+                                   anchors.verticalCenter: parent.verticalCenter; color: cell.c.state === "busy" ? Theme.errorText : Theme.text2 }
                         }
                         Column {
                             visible: grid.ch >= 52
                             x: 8; anchors.bottom: parent.bottom; anchors.bottomMargin: 6; width: parent.width - 14
                             spacing: 1
                             Repeater {
-                                model: cell.mineItems.slice(0, cell.slots)
-                                Text { width: parent.width; elide: Text.ElideRight; text: modelData.time + " " + modelData.channel
-                                       color: modelData.status === "sent" ? Theme.sent : modelData.status === "error" ? Theme.errorText : Theme.text
-                                       opacity: modelData.ghost ? 0.4 : 1; font.strikeout: modelData.ghost === true
-                                       font.pixelSize: 10; font.family: Theme.font }
+                                model: cell.rows.slice(0, cell.nRows)
+                                PostLine { it: modelData; width: parent.width; opacity: modelData.ghost ? 0.4 : modelData.mine ? 1 : 0.65
+                                           strike: modelData.ghost === true
+                                           tone: modelData.status === "sent" ? Theme.sent : modelData.status === "error" ? Theme.errorText : Theme.text }
                             }
-                            // the proposed auto-spread: dashed «+ time chat» lines in the accent colour
+                            // where the proposed auto-spread puts posts
                             Repeater {
-                                model: (cell.c.draft || []).slice(0, Math.max(0, cell.slots - Math.min(cell.mineItems.length, cell.slots)))
-                                Text { width: parent.width; elide: Text.ElideRight; text: "+ " + modelData.time + " " + modelData.channel
-                                       color: Theme.accent; font.italic: true; font.pixelSize: 10; font.family: Theme.font }
+                                model: cell.drafts.slice(0, cell.nDraft)
+                                PostLine { it: modelData; width: parent.width; tone: Theme.ok; strong: true }
                             }
-                            Text { visible: cell.c.others > 0 && cell.c.state !== "past"; width: parent.width; elide: Text.ElideRight
-                                   text: Theme.tr("plan_others", [cell.c.others])
+                            Text { visible: cell.total > cell.nRows + cell.nDraft && cell.slots > 0; width: parent.width; elide: Text.ElideRight
+                                   text: Theme.tr("plan_more", [cell.total - cell.nRows - cell.nDraft])
                                    color: cell.c.state === "busy" ? Theme.errorText : Theme.text2; font.pixelSize: 10; font.family: Theme.font }
-                            Text { visible: cell.c.state === "advised" && !cell.c.picked; text: backend.s.plan_legend_advised
+                            Text { visible: cell.c.state === "advised" && !cell.c.picked && cell.total === 0; text: backend.s.plan_legend_advised
                                    color: Theme.ok; font.pixelSize: 10; font.family: Theme.font }
                         }
                     }
@@ -166,8 +184,20 @@ Rectangle {
             }
             InfoTip { size: 14; text: backend.s.plan_busy_i }
         }
-        Text { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: backend.s.pick_hint; color: Theme.text3
+        Text { visible: !backend.spread.active; Layout.fillWidth: true; wrapMode: Text.WordWrap; text: backend.s.pick_hint; color: Theme.text3
                font.pixelSize: Theme.fsSmall; font.family: Theme.font }
+    }
+    // what the auto-spread moves where
+    MoveFlight {
+        anchors.fill: parent
+        tick: root.cells
+        cellAt: function (iso) {
+            for (var i = 0; i < root.cells.length; ++i) if (root.cells[i].date === iso) {
+                var p = grid.mapToItem(root, (i % 7) * grid.cw, Math.floor(i / 7) * grid.ch)
+                return { x: p.x + 3, y: p.y + 3, w: grid.cw - 6, h: grid.ch - 6 }
+            }
+            return null
+        }
     }
     // every chat has its own schedule and none is open
     Rectangle {

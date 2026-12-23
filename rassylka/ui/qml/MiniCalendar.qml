@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 
-// Compact month: status borders, today filled with accent, cycle window, tooltip on hover (п.6.5).
+// Compact month: status borders, today framed, cycle window, tooltip on hover (п.6.5).
 Item {
     id: root
     property var cal: ({})
@@ -48,16 +48,18 @@ Item {
                 Rectangle {
                     anchors.fill: parent; anchors.margins: 1
                     radius: Theme.radiusSmall
-                    color: cell.c.today ? Theme.accent : cellMa.containsMouse ? Theme.hover : cell.c.window ? Theme.cycleWindow : "transparent"
-                    border.width: cell.c.border && !cell.c.today ? 1 : 0
+                    color: cellMa.containsMouse ? Theme.hover : cell.c.window ? Theme.cycleWindow : "transparent"
+                    border.width: cell.c.border ? 1 : 0
                     border.color: root.borderColor(cell.c.border)
+                    Rectangle { visible: cell.c.today; anchors.centerIn: parent; width: 22; height: 17; radius: 3
+                                color: "transparent"; border.color: Theme.text; border.width: 1.5 }
                     Text {
                         anchors.centerIn: parent
                         text: cell.c.day
-                        color: cell.c.today ? "white" : !cell.c.inMonth ? Theme.text3
+                        color: !cell.c.inMonth ? Theme.text3
                                : cell.c.border === "planned" ? Theme.infoLight : cell.c.border === "error" ? Theme.errorBadgeText
                                : cell.c.border === "rescheduled" ? Theme.warn : cell.c.blocked ? Theme.text3 : Theme.text
-                        font.pixelSize: Theme.fsSmall; font.family: Theme.font; font.strikeout: cell.c.blocked === true
+                        font.pixelSize: Theme.fsSmall; font.family: Theme.font; font.strikeout: cell.c.blocked === true; font.bold: cell.c.today === true
                     }
                 }
                 MouseArea { id: cellMa; anchors.fill: parent; hoverEnabled: true }
@@ -77,6 +79,8 @@ Item {
                                             color: root.borderColor(modelData.status) }
                                 Text { text: modelData.time; color: Theme.text; font.pixelSize: Theme.fsSmall; font.family: Theme.mono
                                        anchors.verticalCenter: parent.verticalCenter }
+                                Avatar { size: 14; source: modelData.avatar || ""; initials: (modelData.initials || "?").charAt(0); color: modelData.color || "#4A5568"
+                                         anchors.verticalCenter: parent.verticalCenter }
                                 Text { text: modelData.channel; color: Theme.text; font.pixelSize: Theme.fs; font.family: Theme.font }
                                 Text { text: modelData.statusText; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
                                        anchors.verticalCenter: parent.verticalCenter }
