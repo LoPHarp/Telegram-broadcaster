@@ -26,6 +26,8 @@ MISSED_GRACE = timedelta(minutes=2)
 SLEEP_DETECT = timedelta(minutes=3)
 MIN_GAP = 1  # below 3 minutes is not advised (the settings warn), but it is the user's choice
 TOO_CLOSE = timedelta(hours=24)
+RETRY_NOTES = ("flood_wait", "slow_mode", "network_retry")
+LATE_GRACE = timedelta(minutes=30)  # a queue may run this far past the active hours before it waits for morning
 VIEWS_EVERY = timedelta(minutes=30)
 VIEWS_DAYS = 14
 CLOCK_JUMP = timedelta(days=3)  # a pause longer than any FloodWait Telegram gives: the clock was wrong
@@ -228,7 +230,9 @@ class Engine(Rearrange):
                         taken.add(t)
                     end = window_end(s, n)
                     fits = not s.random_time or (end is not None and times[-1] <= end)
-                    times = keep_inside(s, times, busy, lo, after=end)
+                    # past the window the queue stands in (not the cycle's last one) it keeps to the active hours
+                    here = next((b for a, b in opens if a <= max(existing) <= b), None)
+                    times = keep_inside(s, times, busy, lo, after=here)
                 else:
                     times, fits = plan_group(s, n, self.rng, len(chs), lo, hi, busy, not_before)
                 for ch, t in zip(chs, times or []):
@@ -523,7 +527,7 @@ class Engine(Rearrange):
         if r is None or r.status not in ("planned", "rescheduled") or r.attempt_at:
             return False
         self.repo.update_run(r.id, planned_at=self.now(), original_planned_at=r.original_planned_at or r.planned_at,
-                             note="send_now")
+                             note="send_now", by_hand=1)
         log.info("run %s: «publish now» pressed", r.id)
         self.notify("runs")
         return True
@@ -544,24 +548,36 @@ class Engine(Rearrange):
         if not lim or self.sent_on(now.date()) < lim:
             return False
         log.info("daily limit %s reached", lim)
-        self._move_to_later_day(due, due, now, lim, "daily_limit", "limit_skip")
+        self._move_later(due, due, datetime.combine(now.date() + timedelta(days=1), time()), lim, "daily_limit", "limit_skip")
         return True
 
-    def _hold_for_blocked_day(self, due, now) -> bool:
+    def _hold_for_late(self, due, now) -> bool:
         """A queue that ran late (long uploads, FloodWait, the pause between many chats) must not carry on into a
-        «запретный день». What the user sent or placed there by hand still goes."""
+        «запретный день» or through the night: those posts go at the next allowed moment. «Publish now» and a time
+        the user chose there by hand still go."""
         blocked = self.blackout_dates()
-        if now.date() not in blocked:
+        a_from, a_to = self.active_hours()
+        today_blocked = now.date() in blocked
+        night = not is_active(now, a_from, a_to) and not is_active(now - LATE_GRACE, a_from, a_to)
+        if not (today_blocked or night):
             return False
-        late = [r for r in due if r.note != "send_now" and not r.partial and dt_parse(r.planned_at).date() != now.date()]
-        if not late:
-            return False
-        self._move_to_later_day(late, due, now, 0, "blocked_day", "blocked_skip")
-        return True
+        held = False
+        for note, skip_note, hit in (
+                ("blocked_day", "blocked_skip", lambda t: today_blocked and t.date() not in blocked),
+                ("late_hours", "late_skip", lambda t: not today_blocked and night and is_active(t, a_from, a_to))):
+            late = [r for r in due if not r.by_hand and not r.partial and hit(self._meant_for(r))]
+            if late:
+                self._move_later(late, due, now, 0, note, skip_note)
+                held = True
+        return held
 
-    def _move_to_later_day(self, posts, due, now, lim, note, skip_note):
-        """Each of these due posts goes to the next day that is not blocked (and has room under the limit), inside
-        active hours and with the pause. One that would come too close to the chat's next post is skipped, as with
+    def _meant_for(self, r) -> datetime:
+        """When the post was meant to go: a retry's own time is only when to try again."""
+        return self._ref_time(r) if r.note in RETRY_NOTES else dt_parse(r.planned_at)
+
+    def _move_later(self, posts, due, start, lim, note, skip_note):
+        """Each of these due posts goes to the first free moment from `start` that is not on a blocked day (and has
+        room under the limit), inside active hours and with the pause. One that would come too close to the chat's next post is skipped, as with
         missed posts."""
         skip = self.blackout_dates()
         a_from, a_to = self.active_hours()
@@ -573,10 +589,10 @@ class Engine(Rearrange):
             if ch is None:
                 continue
             orig = self._ref_time(r)
-            day, t = now.date() + timedelta(days=1), None
+            day, t = start.date(), None
             for _ in range(30):  # the first day with room: planned posts of that day count against its limit
                 if day not in skip and (not lim or sum(1 for b in busy if b.date() == day) < lim):
-                    t = find_free(datetime.combine(day, time()), busy, lo, a_from, a_to, skip_dates=skip)
+                    t = find_free(max(start, datetime.combine(day, time())), busy, lo, a_from, a_to, skip_dates=skip)
                     break
                 day += timedelta(days=1)
             s = self.schedule_for(ch)
@@ -615,7 +631,7 @@ class Engine(Rearrange):
             return None
         # a post half in the chat (the album went, the text did not) is finished before the next chat's post
         due.sort(key=lambda r: (not r.partial, r.planned_at))
-        if self._hold_for_blocked_day(due, now):
+        if self._hold_for_late(due, now):
             return None
         if not due[0].partial and self._hold_for_limit(due, now):
             return None
@@ -660,7 +676,7 @@ class Engine(Rearrange):
 
             ids = await send_post(self.gw, ch.tg_peer_id, post, self.premium, done, save_progress)
             # the old announcement goes only after the new one is out: a failed send never leaves the chat empty
-            note = "send_now" if run.note == "send_now" else None  # retry notes go, «published now» stays
+            note = "send_now" if run.by_hand else None  # retry notes go, «published now» stays
             if prev:
                 try:
                     await self.gw.delete_messages(ch.tg_peer_id, ids_parse(prev.tg_message_ids))
@@ -669,7 +685,7 @@ class Engine(Rearrange):
                     note = "delete_failed"
             link = self.gw.message_link(ch.tg_peer_id, ids[0], ch.username) if ids else None
             self.repo.update_run(run.id, status="sent", sent_at=self.now(), tg_message_ids=ids, note=note,
-                                 error=None, link=link, variant=variant, partial=None)
+                                 error=None, link=link, variant=variant, partial=None, sent_text=post.text)
             self.repo.update_channel(ch.id, last_status="ok", last_error=None, last_variant=variant, fail_streak=0)
             log.info("run %s: sent to chat %s (%d messages, variant %s%s)", run.id, ch.id, len(ids), variant + 1,
                      ", resumed" if done else "")

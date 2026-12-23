@@ -22,7 +22,6 @@ Item {
     readonly property int chatId: backend.activeTab.indexOf("ch:") === 0 ? parseInt(backend.activeTab.substring(3)) : 0
     readonly property bool stepPage: page === "ads" || page === "schedule"
 
-    Component.onDestruction: backend.setSearch("")
     function reroll() {
         if (page === "schedule" && steps.props.diceReady) steps.props.rollDice()
         else backend.reroll()
@@ -115,7 +114,7 @@ Item {
                     ColumnLayout {
                         anchors.fill: parent; spacing: 0
                         RowLayout { Layout.fillWidth: true; Layout.margins: 12; Layout.bottomMargin: 8; spacing: 8
-                            Field { Layout.fillWidth: true; icon: "search"; placeholderText: backend.s.search; implicitHeight: 32; onTextChanged: backend.setSearch(text) }
+                            Field { Layout.fillWidth: true; icon: "search"; placeholderText: backend.s.search; implicitHeight: 32; onTextChanged: backend.setSearch(text); onVisibleChanged: if (!visible) text = "" }
                             IconBtn { icon: "plus"; size: 32; iconSize: 17; framed: true; tip: backend.s.add_channels; onClicked: root.act.addChannels() }
                         }
                         // posting on / off

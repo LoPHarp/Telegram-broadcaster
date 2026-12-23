@@ -68,6 +68,8 @@ MIGRATIONS = (
     ("schedule", "nearest", "INTEGER NOT NULL DEFAULT 0"),  # the earliest fitting day instead of a random one
     # a post of several messages that failed in the middle: JSON {"steps": [[ids]…], "text": …, "variant": …}
     ("run", "partial", "TEXT"),
+    ("run", "sent_text", "TEXT"),   # the text exactly as it went out (substitutions resolved)
+    ("run", "by_hand", "INTEGER"),  # «publish now» was pressed: kept through retries, whose notes replace the note
     ("run", "attempt_at", "TEXT"),  # set while the post is being sent: left over = the app died in the middle
 )
 

@@ -448,3 +448,29 @@ def test_publish_now_over_the_daily_limit_moves_nothing_and_says_why(bk):
     bk.sendNow(second.id)
     assert repo.run(second.id).planned_at == planned and repo.run(second.id).note != "send_now"
     assert said and "лимит" in said[-1].lower()
+
+
+def test_messenger_shows_the_text_that_went_out(bk):
+    from datetime import datetime
+    cid = bk.repo.add_channel(1, "A", kind="channel")
+    bk.content.set_global_text("{Продаю|Предлагаю} кафе")
+    old = bk.repo.add_run(cid, datetime(2026, 12, 1, 12, 0))
+    new = bk.repo.add_run(cid, datetime(2026, 12, 2, 12, 0))
+    bk.repo.update_run(old, status="sent", sent_at=datetime(2026, 12, 1, 12, 0), variant=0)
+    bk.repo.update_run(new, status="sent", sent_at=datetime(2026, 12, 2, 12, 0), variant=0, sent_text="Продаю **кафе**")
+    rows = {r["id"]: r["text"] for r in bk.chatRuns(cid, 10)}
+    assert rows[new] == "Продаю кафе"
+    assert rows[old] == "{Продаю|Предлагаю} кафе"  # sent before the app kept texts: the template is all there is
+
+
+def test_a_search_or_filter_never_stays_on_unseen(bk):
+    a = bk.repo.add_channel(1, "Кафе", kind="channel")
+    bk.repo.add_channel(2, "Бар", kind="channel")
+    bk.setSearch("кафе")
+    assert bk.channels.count == 1
+    bk.setSetting("uiVariant", "planner")      # the new layout starts with an empty search field
+    assert bk.channels.count == 2
+    bk.setJournalChannel(a)
+    assert bk.journalChannels[bk.journalChannelIndex]["id"] == a   # every journal shows the filter in force
+    bk.setJournalStatus("error")
+    assert bk.journalStatuses[bk.journalStatusIndex]["id"] == "error"

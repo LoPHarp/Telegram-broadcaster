@@ -51,9 +51,9 @@ Rectangle {
             TabBtn { idx: 2; label: backend.s.problems; count: String(backend.problemModel.count); badge: backend.problemModel.count > 0 }
             Item { Layout.fillWidth: true }
             Btn { icon: "pencil"; text: backend.s.queue_edit; implicitHeight: 24; Layout.rightMargin: 8; onClicked: root.editQueueRequested() }
-            ComboX { id: chFilter; bare: true; textRole: "title"; model: backend.journalChannels
+            ComboX { id: chFilter; bare: true; textRole: "title"; model: backend.journalChannels; currentIndex: backend.journalChannelIndex
                      onActivated: (i) => backend.setJournalChannel(backend.journalChannels[i].id) }
-            ComboX { bare: true; textRole: "title"; model: backend.journalStatuses
+            ComboX { bare: true; textRole: "title"; model: backend.journalStatuses; currentIndex: backend.journalStatusIndex
                      onActivated: (i) => backend.setJournalStatus(backend.journalStatuses[i].id) }
             Item { width: 6; height: 1 }
             IconBtn { icon: "close"; size: 24; iconSize: 12; tip: backend.s.journal_close; onClicked: root.closeRequested() }

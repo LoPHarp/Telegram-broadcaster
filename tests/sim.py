@@ -397,6 +397,12 @@ class Simulation:
                     and dt_parse(r.sent_at) - dt_parse(r.sent_at).replace(hour=0, minute=0, second=0) > timedelta(minutes=15):
                 # (the first minutes of the day are a post whose upload started before midnight)
                 rep.violations.append(f"publication {r.id} went out on a blocked day {r.sent_at}")
+        # nights: the app's own queue stops soon after the active hours (07:00-21:00 by default)
+        for r in runs:
+            if r.status == "sent" and r.note != "send_now":
+                t = dt_parse(r.sent_at)
+                if not 7 * 60 <= t.hour * 60 + t.minute <= 21 * 60 + 45:
+                    rep.violations.append(f"publication {r.id} went out at night {r.sent_at} (planned {r.planned_at})")
         # every chat that can post has its next publication planned
         for c in repo.channels():
             if c.enabled and not repo.active_runs(c.id) and self.engine.enabled:

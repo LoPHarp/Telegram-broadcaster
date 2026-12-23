@@ -148,9 +148,9 @@ Item {
             TabBtn { idx: 2; label: backend.s.problems; count: backend.problemModel.count > 0 ? String(backend.problemModel.count) : ""; badge: true }
             Item { Layout.fillWidth: true }
             Text { text: backend.s.col_channel; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font; Layout.leftMargin: 8 }
-            ComboX { id: chFilter; textRole: "title"; model: backend.journalChannels; implicitWidth: 170
+            ComboX { id: chFilter; textRole: "title"; model: backend.journalChannels; currentIndex: backend.journalChannelIndex; implicitWidth: 170
                      onActivated: (i) => backend.setJournalChannel(backend.journalChannels[i].id) }
-            ComboX { textRole: "title"; model: backend.journalStatuses; implicitWidth: 150
+            ComboX { textRole: "title"; model: backend.journalStatuses; currentIndex: backend.journalStatusIndex; implicitWidth: 150
                      onActivated: (i) => backend.setJournalStatus(backend.journalStatuses[i].id) }
         }
         RowLayout {

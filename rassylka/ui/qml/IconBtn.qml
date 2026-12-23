@@ -23,7 +23,7 @@ Item {
         border.color: Theme.border
         Behavior on color { ColorAnimation { duration: Theme.d(120) } }
     }
-    Icon { anchors.centerIn: parent; name: root.icon; size: root.iconSize; color: root.active ? Theme.selText : ma.containsMouse ? Theme.text : root.color
+    Icon { anchors.centerIn: parent; name: root.icon; size: root.iconSize; color: root.active ? Theme.selText : ma.containsMouse && Qt.colorEqual(root.color, Theme.text2) ? Theme.text : root.color
            scale: ma.containsMouse && root.enabled ? 1.15 : 1
            Behavior on scale { NumberAnimation { duration: Theme.d(130); easing.type: Easing.OutBack } } }
     Rectangle {

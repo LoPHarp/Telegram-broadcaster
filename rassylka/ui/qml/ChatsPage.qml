@@ -26,7 +26,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true; spacing: 10
             Field { id: q; Layout.preferredWidth: 230; icon: "search"; placeholderText: backend.s.search; implicitHeight: 28
-                    onTextChanged: backend.setSearch(text) }
+                    onTextChanged: backend.setSearch(text); onVisibleChanged: if (!visible) text = "" }
             Segmented { segHeight: 28; current: root.kindFilter
                         options: [{ key: "all", label: backend.s.filter_all }, { key: "group", label: backend.s.filter_groups },
                                   { key: "channel", label: backend.s.filter_channels }]

@@ -87,6 +87,7 @@ class SettingsPart(Signals):
             r.set("density", value)
         elif key == "uiVariant" and value in UI_VARIANTS:
             r.set("ui_variant", value)
+            self.setSearch("")  # the new layout starts with an empty search field
         elif key == "keepAwake":
             r.set("keep_awake", bool(value))
             self.update_power()

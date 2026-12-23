@@ -31,7 +31,9 @@ class Rearrange:
         when = when.replace(second=0, microsecond=0)
         if when < self.now() + MIN_AHEAD:
             return "past"
-        self.repo.update_run(run_id, planned_at=when)
+        # a time chosen by hand is no longer «the retry after a FloodWait»
+        note = None if r.note in ("send_now", "flood_wait", "slow_mode", "network_retry") else r.note
+        self.repo.update_run(run_id, planned_at=when, note=note, by_hand=None)
         self.notify("runs")
         return ""
 

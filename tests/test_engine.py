@@ -536,3 +536,99 @@ def test_a_queue_that_runs_past_midnight_does_not_post_on_a_blocked_day(engine, 
     assert run(engine.tick()) is None and not gw.sent
     moved = repo.run(r.id)
     assert moved.status == "skipped" or dt_parse(moved.planned_at).date() > after
+
+
+def _evening(engine, repo, content, clock, planned: time, now: datetime):
+    """One chat whose post stood at `planned` on its day; the clock is moved to `now` (relative to that day)."""
+    (cid,) = setup(engine, repo, content, 1)
+    r = repo.active_runs(cid)[0]
+    day = dt_parse(r.planned_at).date()
+    repo.update_run(r.id, planned_at=datetime.combine(day, planned))
+    clock.t = datetime.combine(day, now.time()) + timedelta(days=(now.date() - MON).days)
+    return r.id, day
+
+
+def test_a_queue_that_runs_late_waits_for_the_morning(engine, repo, content, clock, gw):
+    rid, day = _evening(engine, repo, content, clock, time(20, 50), datetime.combine(MON, time(23, 0)))
+    assert run(engine.tick()) is None and not gw.sent
+    r = repo.run(rid)
+    t = dt_parse(r.planned_at)
+    assert t.date() == day + timedelta(days=1) and time(7) <= t.time() <= time(7, 30) and r.note == "late_hours"
+
+
+def test_after_midnight_the_morning_is_today(engine, repo, content, clock, gw):
+    rid, day = _evening(engine, repo, content, clock, time(20, 50),
+                        datetime.combine(MON + timedelta(days=1), time(1, 0)))
+    assert run(engine.tick()) is None
+    assert dt_parse(repo.run(rid).planned_at) == datetime.combine(day + timedelta(days=1), time(7, 0))
+
+
+def test_a_few_minutes_late_still_goes(engine, repo, content, clock, gw):
+    rid, _ = _evening(engine, repo, content, clock, time(20, 58), datetime.combine(MON, time(21, 10)))
+    assert run(engine.tick()) == rid
+
+
+def test_a_night_time_set_by_hand_and_publish_now_go_at_night(engine, repo, content, clock, gw):
+    rid, _ = _evening(engine, repo, content, clock, time(23, 0), datetime.combine(MON, time(23, 1)))
+    assert run(engine.tick()) == rid
+    nxt = repo.active_runs()[0]
+    repo.set("next_send_allowed", "")
+    assert engine.send_now(nxt.id) and run(engine.tick()) == nxt.id
+
+
+def test_switched_off_active_hours_hold_nothing(engine, repo, content, clock, gw):
+    rid, _ = _evening(engine, repo, content, clock, time(20, 50), datetime.combine(MON, time(23, 0)))
+    repo.set("active_on", False)
+    assert run(engine.tick()) == rid
+
+
+def test_a_retry_does_not_slip_into_a_blocked_day_or_the_night(engine, repo, content, clock, gw):
+    """After FloodWait the post's own time *is* the retry's time: it looked as if somebody had put it there."""
+    rid, day = _evening(engine, repo, content, clock, time(20, 50),
+                        datetime.combine(MON + timedelta(days=1), time(0, 40)))
+    repo.update_run(rid, planned_at=clock.t - timedelta(minutes=1), status="rescheduled", note="flood_wait",
+                    original_planned_at=datetime.combine(day, time(20, 50)))
+    assert run(engine.tick()) is None and not gw.sent
+    # the same time chosen by hand after the FloodWait is the user's decision
+    repo.update_run(rid, note="flood_wait")
+    clock.t += timedelta(minutes=5)
+    assert engine.move_run(rid, clock.t + timedelta(minutes=10)) == ""
+    clock.t += timedelta(minutes=11)
+    assert run(engine.tick()) == rid
+
+
+def test_new_chats_queue_does_not_go_on_through_the_night(engine, repo, content, clock, gw):
+    """Posting on Tue and Sat: chats added later continue Tuesday's queue. It went on past the active hours and
+    through the night, because everything up to Saturday counted as «inside the window»."""
+    setup(engine, repo, content, 3, weekdays=[1, 5])
+    tue = MON + timedelta(days=1)
+    for i, r in enumerate(repo.active_runs()):
+        repo.update_run(r.id, planned_at=datetime.combine(tue, time(15, 30 + i * 10)))
+    for i in range(80):
+        repo.add_channel(-100900000 - i, f"new {i}", "group")
+    engine.ensure_planned()
+    late = [r.planned_at for r in repo.active_runs() if not time(7) <= dt_parse(r.planned_at).time() <= time(21)]
+    assert len(repo.active_runs()) == 83 and not late
+
+
+def test_the_text_that_went_out_is_kept(engine, repo, content, clock, gw):
+    (cid,) = setup(engine, repo, content, 1)
+    content.set_global_text("{Продаю|Предлагаю} **кафе**")
+    clock.t = dt_parse(repo.active_runs()[0].planned_at) + timedelta(seconds=30)
+    rid = run(engine.tick())
+    kept = repo.run(rid).sent_text
+    assert kept in ("Продаю **кафе**", "Предлагаю **кафе**")
+    content.set_global_text("совсем другое")
+    assert repo.run(rid).sent_text == kept
+
+
+def test_publish_now_stays_publish_now_through_a_retry(engine, repo, content, clock, gw):
+    """Pressed at night, the connection blinked: the retry forgot it was the user's order and waited for morning."""
+    (cid,) = setup(engine, repo, content, 1)
+    rid = repo.active_runs(cid)[0].id
+    clock.t = datetime.combine(MON, time(23, 0))
+    assert engine.send_now(rid)
+    repo.update_run(rid, note="network_retry", status="rescheduled", planned_at=clock.t + timedelta(minutes=5))
+    clock.t += timedelta(minutes=6)
+    assert run(engine.tick()) == rid
+    assert repo.run(rid).status == "sent" and repo.run(rid).note == "send_now"

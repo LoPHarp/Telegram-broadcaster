@@ -38,6 +38,17 @@ class JournalPart(Signals):
                 ("rescheduled", "st_rescheduled"), ("sent", "st_sent"), ("sent_late", "st_sent_late"),
                 ("error", "st_error"), ("skipped", "st_skipped"))]
 
+    # which filter is in force: every journal (dock, page, window) shows it, whichever of them it was picked in
+    @Property(int, notify=Signals.journalChanged)
+    def journalChannelIndex(self):
+        ids = [x["id"] for x in self.journalChannels]
+        return ids.index(self._j_channel) if self._j_channel in ids else 0
+
+    @Property(int, notify=Signals.journalChanged)
+    def journalStatusIndex(self):
+        ids = [x["id"] for x in self.journalStatuses]
+        return ids.index(self._j_status) if self._j_status in ids else 0
+
     @Property("QVariant", notify=Signals.journalChanged)
     def recentHistory(self):
         return self.history.items()[:3]
@@ -61,7 +72,8 @@ class JournalPart(Signals):
         if r.status == "sent" and r.note == "delete_failed":
             err = self.t("err_delete_failed")
         if r.status == "skipped":
-            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip", "blocked_skip": "note_blocked_skip",
+            err = self.t({"missed_too_close": "note_missed_too_close", "limit_skip": "note_limit_skip",
+                          "blocked_skip": "note_blocked_skip", "late_skip": "note_late_skip",
                           "manual": "note_manual_skip"}.get(r.note or "", "note_missed_skip"))
         extra = []
         if r.status == "sent" and r.views is not None and views:
@@ -126,6 +138,8 @@ class JournalPart(Signals):
 
     def refresh_journal(self):
         chans = {c.id: c for c in self.repo.channels()}
+        if self._j_channel not in chans:
+            self._j_channel = 0  # the chat of the filter was removed
         detailed = self.mode == "detailed"
         up, hist, probs = [], [], []
         active = list(self.repo.active_runs())
@@ -154,8 +168,8 @@ class JournalPart(Signals):
                 note = self.t("note_missed")
             elif r.note == "daily_limit":
                 note = self.t("note_daily_limit")
-            elif r.note == "blocked_day":
-                note = self.t("note_blocked_day")
+            elif r.note in ("blocked_day", "late_hours"):
+                note = self.t(f"note_{r.note}")
             elif r.note == "send_now":
                 note = self.t("note_send_now")
             own = detailed and self.content.has_own(ch.id)
@@ -241,9 +255,12 @@ class JournalPart(Signals):
         out = [self._done_item(r, cid, nvar) for r in done]
         for i, r in enumerate(active):
             out.append(self._future_item(r, cid, seq[i] if seq else None))
-        for o in out:      # the text of the variant (as it is now): the bubble of the post
+        kept = {r.id: r.sent_text for r in done}
+        for o in out:      # the bubble: the text that went out, or the variant as it is now for what is still to go
             v = o["variant"]
-            o["text"] = to_plain(texts[v]).strip()[:600] if 0 <= v < len(texts) else ""
+            went = kept.get(o["id"])
+            text = went if went is not None else texts[v] if 0 <= v < len(texts) else ""
+            o["text"] = to_plain(text).strip()[:600]
         return out
 
     @Slot(int, result="QVariantList")

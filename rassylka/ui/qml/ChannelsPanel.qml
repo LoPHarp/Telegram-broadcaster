@@ -38,7 +38,7 @@ Rectangle {
         Field {
             Layout.fillWidth: true; Layout.leftMargin: 8; Layout.rightMargin: 8; Layout.bottomMargin: 6
             icon: "search"; placeholderText: backend.s.search
-            onTextChanged: backend.setSearch(text)
+            onTextChanged: backend.setSearch(text); onVisibleChanged: if (!visible) text = ""
         }
         // pinned «Общий текст · шаблон · N»
         Item {
