@@ -111,7 +111,7 @@ Rectangle {
                                 Text { text: root.nx.channel || ""; color: Theme.text; font.pixelSize: Theme.fs; font.weight: Font.DemiBold; font.family: Theme.font; elide: Text.ElideRight; Layout.fillWidth: true }
                                 Text { text: (root.nx.when || "") + " · " + (root.nx.what || ""); color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font; elide: Text.ElideRight; Layout.fillWidth: true } } }
                         Text { visible: !root.ov.hasNext; text: backend.s.status_nothing; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font }
-                        RowLayout { visible: root.ov.hasNext; spacing: 6
+                        Flow { visible: root.ov.hasNext; spacing: 6; Layout.fillWidth: true     // the second button wraps in a narrow panel
                             Btn { kind: "primary"; implicitHeight: 28; icon: "play"; text: backend.s.send_now; onClicked: root.act.sendNow(root.nx.runId, root.nx.channel) }
                             Btn { implicitHeight: 28; text: backend.s.ov_skip; onClicked: backend.skipRun(root.nx.runId) } }
                     }

@@ -124,7 +124,7 @@ Item {
                             DropArea {
                                 id: drop; anchors.fill: parent
                                 onDropped: (d) => { var s = d.source
-                                    if (s && s.runId !== undefined && s.cid === row.cid && s.day !== cell.day) backend.moveRunToDay(s.runId, cell.day) }
+                                    if (s && s.runId !== undefined && s.cid === row.cid && s.day !== cell.day) Qt.callLater(backend.moveRunToDay, s.runId, cell.day) }   // later: the move rebuilds the cell under the hand
                             }
                             Column {
                                 anchors.fill: parent; anchors.margins: 4; spacing: 3

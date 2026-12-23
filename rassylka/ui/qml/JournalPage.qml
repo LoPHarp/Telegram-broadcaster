@@ -50,6 +50,7 @@ Item {
         property real w: 100
         signal sendNow()
         width: w; height: Math.round(50 * Theme.grow)
+        z: dh.active ? 5 : 0     // the dragged row passes over the others
         readonly property bool canAct: d.status === "planned" || d.status === "rescheduled"
         // the row just changed by the user lights up, so the eye can follow it
         readonly property string stamp: (d.dayIso || "") + " " + (d.time || "")
@@ -71,7 +72,7 @@ Item {
             Behavior on y { enabled: !dh.active; NumberAnimation { duration: Theme.d(150) } }
             HoverHandler { id: hov }
             DragHandler { id: dh; enabled: rw.editable && rw.canAct; target: card; xAxis.enabled: false; cursorShape: Qt.ClosedHandCursor
-                          onActiveChanged: if (!active) { card.x = 0; card.y = 0 } }
+                          onActiveChanged: if (!active) { card.Drag.drop(); card.x = 0; card.y = 0 } }
             Row {
                 anchors.fill: parent; anchors.leftMargin: 12
                 // when
@@ -136,7 +137,7 @@ Item {
         }
         DropArea { id: dropA; anchors.fill: parent; enabled: rw.editable && rw.canAct
                    onDropped: (drop) => { if (drop.source && drop.source.runId !== undefined && drop.source.runId !== rw.d.id)
-                                              backend.swapRuns(drop.source.runId, rw.d.id) } }
+                                              Qt.callLater(backend.swapRuns, drop.source.runId, rw.d.id) } }
     }
 
     ColumnLayout {

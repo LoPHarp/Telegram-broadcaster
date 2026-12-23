@@ -1,5 +1,5 @@
 """Real mouse clicks on the demo app, without a window: every page of every layout opens without a QML warning,
-and the dice of one post works by clicking wherever a layout shows its queue."""
+and in the queue the dice of one post and dragging one row onto another work wherever a layout shows its queue."""
 import os
 import subprocess
 import sys
@@ -45,6 +45,18 @@ async def click(it):
     QTimer.singleShot(0, lambda: (QTest.mouseMove(app.window, at), QTest.mouseClick(app.window, Qt.LeftButton, Qt.NoModifier, at)))
     await asyncio.sleep(0.4)
 
+async def drag(it, to):
+    a, b = it.mapToScene(QPointF(it.width() * 0.45, it.height() / 2)), to.mapToScene(QPointF(to.width() * 0.45, to.height() / 2))
+    left, none = Qt.LeftButton, Qt.NoModifier
+    steps = [(a + (b - a) * (k / 12)).toPoint() for k in range(13)]
+    QTimer.singleShot(0, lambda: QTest.mousePress(app.window, left, none, steps[0]))
+    for p in steps:
+        await asyncio.sleep(0.03)
+        QTimer.singleShot(0, lambda p=p: QTest.mouseMove(app.window, p))
+    await asyncio.sleep(0.1)
+    QTimer.singleShot(0, lambda: QTest.mouseRelease(app.window, left, none, steps[-1]))
+    await asyncio.sleep(0.5)
+
 def find(**props):
     return [i for i in walk(app.window.contentItem()) if on_screen(i)
             and all(i.property(k) == v for k, v in props.items()) and i.isEnabled()]
@@ -79,6 +91,13 @@ async def scenario():
         await click(dice[-1])
         after = {r.id: r.planned_at for r in app.repo.active_runs()}
         assert after != before, f"{variant}: the dice changed nothing"
+        # two rows of the queue dragged onto each other trade places
+        rows = [i for i in walk(app.window.contentItem()) if on_screen(i) and i.property("editable") is True
+                and i.property("canAct") is True]
+        assert len(rows) >= 2, f"{variant}: no rows to drag"
+        await drag(rows[-1], rows[-2])
+        swapped = {r.id: r.planned_at for r in app.repo.active_runs()}
+        assert swapped != after and sorted(swapped.values()) == sorted(after.values()), f"{variant}: the rows did not trade places"
         if variant == "classic":
             QTimer.singleShot(0, lambda: QTest.keyClick(app.window, Qt.Key_Escape))
             await asyncio.sleep(0.4)

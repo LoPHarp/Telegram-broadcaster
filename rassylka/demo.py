@@ -128,6 +128,11 @@ def seed(repo: Repo, content: Content, demo_dir: str, gw: FakeGateway):
     rid = repo.add_run(ids["Услуги Ларнака"], last_fri - timedelta(days=2, hours=-3), "skipped")
     repo.update_run(rid, note="missed")
 
+    # what went out each time, with the substitutions picked
+    picks = random.Random(7)
+    for r in repo.runs(statuses=("sent",)):
+        repo.update_run(r.id, sent_text=content.post_for_send(r.channel_id, picks, r.variant)[0].text)
+
     # a publication in ~2 minutes so the live journal update can be watched
     repo.add_run(ids["Мой канал"], now + timedelta(minutes=2))
     gw.permanent[DEMO_DIALOGS[2][0]] = errors.WriteForbidden()

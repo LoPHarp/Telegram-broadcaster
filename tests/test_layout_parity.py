@@ -29,7 +29,8 @@ def reachable(root: str) -> set[str]:
 
 
 def calls(files) -> set[str]:
-    return {c for f in files for c in re.findall(r"\bbackend\.([A-Za-z_]+)\(", FILES[f])}
+    # called directly or handed to Qt.callLater
+    return {c for f in files for c in re.findall(r"\bbackend\.([A-Za-z_]+)\(|callLater\(backend\.([A-Za-z_]+)", FILES[f]) for c in c if c}
 
 
 LAYOUTS = ["PultScreen", "PlannerScreen", "MessengerScreen", "ClassicScreen"]
