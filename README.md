@@ -57,7 +57,7 @@ The same features in each. Switch in the settings.
 ## Careful with your account
 
 - There is always a pause between chats, plus an optional daily limit, active hours and blocked days.
-- When Telegram asks to wait, the whole queue waits. Late posts move to the morning instead of going out at night.
+- When Telegram asks to wait, the whole queue waits. Times the app picks itself are never at night.
 - If the account is limited for spam, all posting stops, and only a person can turn it back on.
 - A chat that refuses a post twice in a row is switched off, with the reason explained.
 - A connection lost in the middle of an album doesn't cause a repeat: only the missing part is sent.
@@ -102,7 +102,7 @@ Your data stays on your computer, and the app has no server of its own. The Tele
 ## Quality
 
 - About 300 automated tests, including real mouse clicks on every page of all four layouts.
-- A simulation of 300 chats over two weeks with lost connections, Telegram limits, crashes and user actions. After every step it checks for duplicates, lost posts and posts at night.
+- A simulation of 300 chats over two weeks with lost connections, Telegram limits, crashes and user actions. After every step it checks for duplicates, lost posts and posts on blocked days.
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt

@@ -27,7 +27,6 @@ SLEEP_DETECT = timedelta(minutes=3)
 MIN_GAP = 1  # below 3 minutes is not advised (the settings warn), but it is the user's choice
 TOO_CLOSE = timedelta(hours=24)
 RETRY_NOTES = ("flood_wait", "slow_mode", "network_retry")
-LATE_GRACE = timedelta(minutes=30)  # a queue may run this far past the active hours before it waits for morning
 VIEWS_EVERY = timedelta(minutes=30)
 VIEWS_DAYS = 14
 CLOCK_JUMP = timedelta(days=3)  # a pause longer than any FloodWait Telegram gives: the clock was wrong
@@ -551,25 +550,18 @@ class Engine(Rearrange):
         self._move_later(due, due, datetime.combine(now.date() + timedelta(days=1), time()), lim, "daily_limit", "limit_skip")
         return True
 
-    def _hold_for_late(self, due, now) -> bool:
+    def _hold_for_blocked_day(self, due, now) -> bool:
         """A queue that ran late (long uploads, FloodWait, the pause between many chats) must not carry on into a
-        «запретный день» or through the night: those posts go at the next allowed moment. «Publish now» and a time
-        the user chose there by hand still go."""
+        «запретный день»: those posts go on the next allowed day. «Publish now» and a time the user chose there by
+        hand still go. Past the active hours a late queue just goes on: they only shape the times the app picks."""
         blocked = self.blackout_dates()
-        a_from, a_to = self.active_hours()
-        today_blocked = now.date() in blocked
-        night = not is_active(now, a_from, a_to) and not is_active(now - LATE_GRACE, a_from, a_to)
-        if not (today_blocked or night):
+        if now.date() not in blocked:
             return False
-        held = False
-        for note, skip_note, hit in (
-                ("blocked_day", "blocked_skip", lambda t: today_blocked and t.date() not in blocked),
-                ("late_hours", "late_skip", lambda t: not today_blocked and night and is_active(t, a_from, a_to))):
-            late = [r for r in due if not r.by_hand and not r.partial and hit(self._meant_for(r))]
-            if late:
-                self._move_later(late, due, now, 0, note, skip_note)
-                held = True
-        return held
+        late = [r for r in due if not r.by_hand and not r.partial and self._meant_for(r).date() not in blocked]
+        if not late:
+            return False
+        self._move_later(late, due, now, 0, "blocked_day", "blocked_skip")
+        return True
 
     def _meant_for(self, r) -> datetime:
         """When the post was meant to go: a retry's own time is only when to try again."""
@@ -631,7 +623,7 @@ class Engine(Rearrange):
             return None
         # a post half in the chat (the album went, the text did not) is finished before the next chat's post
         due.sort(key=lambda r: (not r.partial, r.planned_at))
-        if self._hold_for_late(due, now):
+        if self._hold_for_blocked_day(due, now):
             return None
         if not due[0].partial and self._hold_for_limit(due, now):
             return None
@@ -716,7 +708,8 @@ class Engine(Rearrange):
             ref = self._ref_time(run)
             a_from, a_to = self.active_hours()
             day_end = datetime.combine(ref.date(), a_to) if a_to > a_from else ref.replace(hour=23, minute=59)
-            deadline = max(window_end(s, cycle_index(s, ref.date())) or ref, day_end)
+            # a time set for the night by hand is past the end of the day: it gets its retries too
+            deadline = max(window_end(s, cycle_index(s, ref.date())) or ref, day_end, ref + timedelta(hours=1))
             if now + NETWORK_RETRY <= deadline:
                 self.repo.update_run(run.id, planned_at=now + NETWORK_RETRY, status="rescheduled",
                                      original_planned_at=orig or run.planned_at, note="network_retry")

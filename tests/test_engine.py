@@ -1,5 +1,6 @@
 """п.6.3 planning, п.8 queue, п.9 errors, п.10 missed — on the fake gateway."""
 import asyncio
+import json
 import random
 from datetime import datetime, time, timedelta
 
@@ -548,23 +549,9 @@ def _evening(engine, repo, content, clock, planned: time, now: datetime):
     return r.id, day
 
 
-def test_a_queue_that_runs_late_waits_for_the_morning(engine, repo, content, clock, gw):
-    rid, day = _evening(engine, repo, content, clock, time(20, 50), datetime.combine(MON, time(23, 0)))
-    assert run(engine.tick()) is None and not gw.sent
-    r = repo.run(rid)
-    t = dt_parse(r.planned_at)
-    assert t.date() == day + timedelta(days=1) and time(7) <= t.time() <= time(7, 30) and r.note == "late_hours"
-
-
-def test_after_midnight_the_morning_is_today(engine, repo, content, clock, gw):
-    rid, day = _evening(engine, repo, content, clock, time(20, 50),
-                        datetime.combine(MON + timedelta(days=1), time(1, 0)))
-    assert run(engine.tick()) is None
-    assert dt_parse(repo.run(rid).planned_at) == datetime.combine(day + timedelta(days=1), time(7, 0))
-
-
-def test_a_few_minutes_late_still_goes(engine, repo, content, clock, gw):
-    rid, _ = _evening(engine, repo, content, clock, time(20, 58), datetime.combine(MON, time(21, 10)))
+def test_a_queue_that_runs_late_goes_on(engine, repo, content, clock, gw):
+    """Decided by the owner: active hours shape the times the app picks; a post that is late is not moved."""
+    rid, _ = _evening(engine, repo, content, clock, time(20, 50), datetime.combine(MON, time(23, 0)))
     assert run(engine.tick()) == rid
 
 
@@ -576,18 +563,14 @@ def test_a_night_time_set_by_hand_and_publish_now_go_at_night(engine, repo, cont
     assert engine.send_now(nxt.id) and run(engine.tick()) == nxt.id
 
 
-def test_switched_off_active_hours_hold_nothing(engine, repo, content, clock, gw):
-    rid, _ = _evening(engine, repo, content, clock, time(20, 50), datetime.combine(MON, time(23, 0)))
-    repo.set("active_on", False)
-    assert run(engine.tick()) == rid
-
-
-def test_a_retry_does_not_slip_into_a_blocked_day_or_the_night(engine, repo, content, clock, gw):
+def test_a_retry_does_not_slip_into_a_blocked_day(engine, repo, content, clock, gw):
     """After FloodWait the post's own time *is* the retry's time: it looked as if somebody had put it there."""
     rid, day = _evening(engine, repo, content, clock, time(20, 50),
                         datetime.combine(MON + timedelta(days=1), time(0, 40)))
     repo.update_run(rid, planned_at=clock.t - timedelta(minutes=1), status="rescheduled", note="flood_wait",
                     original_planned_at=datetime.combine(day, time(20, 50)))
+    today = clock.t.date().isoformat()
+    repo.set("blackout", json.dumps([{"from": today, "to": today}]))
     assert run(engine.tick()) is None and not gw.sent
     # the same time chosen by hand after the FloodWait is the user's decision
     repo.update_run(rid, note="flood_wait")
@@ -632,3 +615,38 @@ def test_publish_now_stays_publish_now_through_a_retry(engine, repo, content, cl
     clock.t += timedelta(minutes=6)
     assert run(engine.tick()) == rid
     assert repo.run(rid).status == "sent" and repo.run(rid).note == "send_now"
+
+
+def test_the_app_never_picks_a_night_time_but_keeps_the_users(engine, repo, content, clock, gw):
+    ids = setup(engine, repo, content, 25, time_mode="random_range", time_from=time(18), time_to=time(23, 30))
+    day = lambda: [dt_parse(r.planned_at).time() for r in repo.active_runs()]
+    assert len(ids) == 25 and all(time(7) <= t <= time(21) for t in day())
+    moves, _ = engine.plan_spread()
+    engine.apply_moves(moves)
+    for r in repo.active_runs():
+        engine.reroll_run(r.id)
+    assert all(time(7) <= t <= time(21) for t in day())
+    # typed by hand: it stays through new planning and a restart, and goes out at that time
+    r = repo.active_runs()[0]
+    assert engine.set_run_time(r.id, time(23, 40)) == ""
+    engine.ensure_planned()
+    engine.handle_missed()
+    when = dt_parse(repo.run(r.id).planned_at)
+    assert when.time() == time(23, 40)
+    repo.ex("DELETE FROM run WHERE id<>?", r.id)
+    clock.t = when + timedelta(seconds=20)
+    assert run(engine.tick()) == r.id and repo.run(r.id).status == "sent"
+
+
+def test_a_night_post_gets_its_retries(engine, repo, content, clock, gw):
+    """«Нет связи» at 23:40 gave up at once: the day was counted as over at the end of the active hours."""
+    (cid,) = setup(engine, repo, content, 1)
+    r = repo.active_runs(cid)[0]
+    when = datetime.combine(dt_parse(r.planned_at).date(), time(23, 40))
+    assert engine.move_run(r.id, when) == ""
+    gw.failures[repo.channel(cid).tg_peer_id] = [errors.NetworkError("offline")]
+    clock.t = when + timedelta(seconds=20)
+    run(engine.tick())
+    assert repo.run(r.id).status == "rescheduled"
+    clock.t += timedelta(minutes=6)
+    assert run(engine.tick()) == r.id and repo.run(r.id).status == "sent"
