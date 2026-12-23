@@ -203,6 +203,7 @@ Item {
                                 Btn { icon: "dice"; text: backend.s.reroll_time; compact: true; tip: backend.s.reroll_time; implicitHeight: 28
                                       enabled: backend.schedule.canReroll === true && !backend.schedule.needSelect; onClicked: root.act.reroll() }
                                 Btn { icon: "check"; text: backend.s.check_chats; compact: true; implicitHeight: 28; tip: backend.s.check_chats; onClicked: root.act.checkChats() }
+                                Btn { icon: "plus"; text: backend.s.post_add; compact: true; tip: backend.s.post_add; implicitHeight: 28; onClicked: root.act.addPost(backend.selectedChannel) }
                                 Btn { icon: "plus"; kind: "primary"; text: backend.s.add_channels; implicitHeight: 28; onClicked: root.act.addChannels() }
                             }
                             RowLayout {
@@ -234,6 +235,7 @@ Item {
                                     anchors.fill: parent
                                     visible: root.view === "list"
                                     onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
+                                    onAddPostRequested: (id) => root.act.addPost(backend.selectedChannel, id)
                                     onSpreadRequested: { root.go("home"); backend.startSpread() }
                                     onCalendarRequested: root.go("calendar")
                                     onExportRequested: root.act.exportJournal()

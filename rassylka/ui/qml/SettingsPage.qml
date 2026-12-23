@@ -356,7 +356,7 @@ Rectangle {
                                    anchors.verticalCenter: parent.verticalCenter }
                         }
                         MouseArea { id: cm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                    onClicked: { colorDlg.selectedColor = root.st.accent || "#5A6B7D"; colorDlg.open() } }
+                                    onClicked: { colorDlg.selectedColor = root.st.accent || "#2F6BEB"; colorDlg.open() } }
                     }
                     }
                 }

@@ -113,7 +113,8 @@ Item {
                                 x: 12; y: 10; width: parent.width - 24; spacing: 6
                                 RowLayout { Layout.fillWidth: true; spacing: 6
                                     Icon { visible: dl.r.future; name: "clock"; size: 12; stroke: 2; color: Theme.tgLink }
-                                    Text { text: Theme.tr("variant_short", [dl.r.variant + 1]); color: Theme.tgLink; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; font.family: Theme.font }
+                                    Text { text: dl.r.ownText ? backend.s.one_off_own : (dl.r.oneOff ? backend.s.one_off + " · " : "") + Theme.tr("variant_short", [dl.r.variant + 1])
+                                           color: Theme.tgLink; font.pixelSize: Theme.fsSmall; font.weight: Font.DemiBold; font.family: Theme.font }
                                     Item { Layout.fillWidth: true }
                                     Text { visible: dl.r.future; text: dl.r.countdown || ""; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font } }
                                 Text { visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.WordWrap; maximumLineCount: 6; elide: Text.ElideRight
@@ -128,6 +129,7 @@ Item {
                                     Icon { visible: dl.bad; name: "warn"; size: 12; stroke: 2.2; color: Theme.error } }
                                 // a planned post: what can be done with it
                                 Flow { visible: dl.r.future && dl.r.status === "planned"; Layout.fillWidth: true; spacing: 6
+                                    Chip { visible: dl.r.oneOff === true; icon: "pencil"; text: backend.s.post_edit_short; onClicked: root.act.addPost(root.cid, dl.r.id) }
                                     Chip { icon: "play"; text: backend.s.send_now; onClicked: root.act.sendNow(dl.r.id, backend.selectedTitle) }
                                     Chip { icon: "left"; text: backend.s.jr_day_prev; onClicked: backend.stepRunDay(dl.r.id, -1) }
                                     Chip { icon: "right"; text: backend.s.jr_day_next; onClicked: backend.stepRunDay(dl.r.id, 1) }
@@ -181,6 +183,7 @@ Item {
                 Text { visible: root.cid !== 0 && root.runs.some(function (r) { return r.future }); text: backend.s.ms_planned_hint; color: Theme.text3
                        font.pixelSize: Theme.fsSmall; font.family: Theme.font; Layout.fillWidth: true; elide: Text.ElideRight }
                 Item { visible: !(root.cid !== 0 && root.runs.some(function (r) { return r.future })); Layout.fillWidth: true }
+                Btn { objectName: "addPost"; visible: root.cid !== 0; icon: "plus"; text: backend.s.post_add; implicitHeight: 32; onClicked: root.act.addPost(root.cid) }
                 Btn { icon: "doc"; text: backend.s.tpl_title; implicitHeight: 32; onClicked: root.act.templates(false) }
                 Btn { icon: "clock"; text: backend.s.step_schedule; implicitHeight: 32; onClicked: root.editSchedule() }
                 Btn { kind: "primary"; icon: "pencil"; text: root.fav ? backend.s.step_ad : backend.s.ms_edit_ad; implicitHeight: 32; onClicked: root.editAd() }

@@ -8,11 +8,14 @@ Item {
     id: root
     property int tab: 0      // 0 upcoming, 1 history, 2 problems
     signal sendNowRequested(int runId, string channel)
+    signal addPostRequested(int runId)      // 0 = a new one-off post
     signal spreadRequested()
     signal calendarRequested()
     signal exportRequested()
     onTabChanged: { backend.holdOrder(false); if (tab > 0) backend.markErrorsSeen() }
-    readonly property var cols: [0.27, 0.2, 0.16, 0.37]
+    // the first column holds the day and time buttons: they need their room in a narrow window too
+    readonly property real when: Math.max(0.27, Math.min(0.4, 305 / Math.max(1, width)))
+    readonly property var cols: [when, 0.2, 0.16, 0.64 - when]
 
     // rows keep their places while the pointer is over the list (or a time is being typed)
     property bool typing: false
@@ -123,7 +126,9 @@ Item {
                             Text { visible: rw.editable && !!rw.d.rule; width: parent.width; elide: Text.ElideRight
                                    text: rw.d.rule || ""; color: Theme.text3; font.pixelSize: Theme.fsSmall; font.family: Theme.font } }
                         Row { id: actions; spacing: 4; anchors.verticalCenter: parent.verticalCenter
-                            IconBtn { visible: rw.editable && rw.canAct; enabled: rw.d.canDice === true; icon: "dice"; size: 24; iconSize: 13; framed: true
+                            IconBtn { visible: rw.editable && rw.canAct && rw.d.oneOff === true; icon: "pencil"; size: 24; iconSize: 12; framed: true
+                                      tip: backend.s.post_edit; onClicked: root.addPostRequested(rw.d.id) }
+                            IconBtn { visible: rw.editable && rw.canAct && rw.d.oneOff !== true; enabled: rw.d.canDice === true; icon: "dice"; size: 24; iconSize: 13; framed: true
                                       tip: backend.s.dice_one; onClicked: { root.hold(); backend.rerollRun(rw.d.id) } }
                             IconBtn { visible: rw.canAct; icon: "play"; size: 24; iconSize: 12; framed: true; tip: backend.s.send_now; onClicked: rw.sendNow() }
                             IconBtn { visible: rw.canAct; icon: "skip"; size: 24; iconSize: 12; framed: true; tip: backend.s.ov_skip
@@ -159,6 +164,7 @@ Item {
             Text { visible: root.tab === 0; text: backend.holdingOrder ? backend.s.jr_wait_sort : backend.s.jr_hint; color: Theme.text2; font.pixelSize: Theme.fsSmall; font.family: Theme.font
                    Layout.fillWidth: true; wrapMode: Text.WordWrap }
             Item { visible: root.tab !== 0; Layout.fillWidth: true }
+            Btn { visible: root.tab === 0; icon: "plus"; text: backend.s.post_add; implicitHeight: 28; onClicked: root.addPostRequested(0) }
             Btn { visible: root.tab === 0; icon: "dice"; text: backend.s.spread_btn; tip: backend.s.spread_btn_tip; implicitHeight: 28
                   onClicked: root.spreadRequested() }
             Btn { visible: root.tab === 0; icon: "calendar"; text: backend.s.jr_open_cal; implicitHeight: 28; onClicked: root.calendarRequested() }

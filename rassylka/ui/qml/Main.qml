@@ -18,7 +18,7 @@ ApplicationWindow {
     Binding { target: Theme; property: "autoSimple"; value: appEnv.autoSimpleAnimations }
     Binding { target: Theme; property: "shaders"; value: !appEnv.software }
     Binding { target: Theme; property: "animSetting"; value: backend.settings.animations || "full" }
-    Binding { target: Theme; property: "accent"; value: backend.settings.accent || "#5A6B7D" }
+    Binding { target: Theme; property: "accent"; value: backend.settings.accent || "#2F6BEB" }
     Binding { target: Theme; property: "themeName"; value: backend.settings.theme || "dark" }
     Binding { target: Theme; property: "fontScale"; value: ({ small: 0.92, normal: 1.0, large: 1.12, xl: 1.25 })[backend.settings.fontSize || "normal"] || 1.0 }
     Binding { target: Theme; property: "compact"; value: backend.settings.density === "compact" }
@@ -79,6 +79,10 @@ ApplicationWindow {
         }
         function removeChannel(cid, title) {
             confirm.ask(Theme.tr("ch_remove_confirm", [title]), backend.s.ch_remove, function () { backend.removeChannel(cid) }, { danger: true })
+        }
+        // a one-off post at a time of its own; with a run id: change the one that waits
+        function addPost(cid, runId) {
+            if (!postDlg.ask(cid, runId)) toast.show(backend.s.post_no_chats, "info")
         }
         function reroll() { win.mainScreen.reroll() }
         function removeVariant(i) {
@@ -159,7 +163,12 @@ ApplicationWindow {
                 readonly property string variant: backend.settings.uiVariant || "pult"
                 readonly property string file: ({ pult: "PultScreen", planner: "PlannerScreen", messenger: "MessengerScreen",
                                                   classic: "ClassicScreen" })[variant] || "PultScreen"
-                onFileChanged: setSource(file + ".qml", { act: act })
+                // the layout is picked in «Настройки»: the new one opens there too, at the same place
+                onFileChanged: {
+                    var inSettings = backend.activeTab === "settings", section = inSettings && item ? item.settingsPage.section : 0
+                    setSource(file + ".qml", { act: act })
+                    if (inSettings && item) { item.goto("settings"); item.settingsPage.section = section }
+                }
                 Component.onCompleted: setSource(file + ".qml", { act: act })
             }
         }
@@ -220,11 +229,13 @@ ApplicationWindow {
     }
     ConfirmDialog { id: confirm }
     TemplatesDialog { id: tplDlg }
+    AddPostDialog { id: postDlg }
     CommandPalette {
         id: palette
         commands: [
             { title: backend.s.add_channels, run: act.addChannels },
             { title: backend.s.test_saved, run: function () { backend.sendTest() }, enabled: !backend.editor.tooLong && !backend.editor.previewEmpty },
+            { title: backend.s.post_add_menu, run: function () { act.addPost(backend.selectedChannel) } },
             { title: backend.s.reroll_time, run: act.reroll },
             { title: backend.s.check_chats, run: act.checkChats },
             { title: backend.s.tpl_title, run: function () { act.templates(false) } },

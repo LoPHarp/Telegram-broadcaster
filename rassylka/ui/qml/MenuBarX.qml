@@ -83,6 +83,7 @@ Rectangle {
         TopMenu {
             title: backend.s.menu_mailing
             MenuItemX { text: backend.botEnabled ? backend.s.bot_disable : backend.s.bot_enable; onTriggered: backend.toggleBot() }
+            MenuItemX { text: backend.s.post_add_menu; onTriggered: root.act.addPost(backend.selectedChannel) }
             MenuItemX { text: backend.s.reroll_time; enabled: backend.schedule.canReroll === true && !backend.schedule.needSelect; onTriggered: root.act.reroll() }
             MenuItemX { text: backend.s.check_chats; onTriggered: root.act.checkChats() }
         }
@@ -115,6 +116,8 @@ Rectangle {
                 MouseArea { id: searchMa; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.IBeamCursor; onClicked: root.act.palette() }
             }
         }
+        IconBtn { objectName: "gear"; icon: "gear"; size: 24; iconSize: 15; tip: backend.s.settings; Layout.rightMargin: 2
+                  active: backend.activeTab === "settings"; onClicked: backend.activateTab("settings") }
         Item {
             implicitWidth: accRow.implicitWidth + 12; implicitHeight: 24
             Rectangle { anchors.fill: parent; radius: Theme.radius; color: accMenu.opened ? Theme.accentSoft : (accMa.containsMouse ? Theme.hover : "transparent") }

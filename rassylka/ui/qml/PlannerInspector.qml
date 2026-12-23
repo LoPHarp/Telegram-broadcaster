@@ -75,7 +75,9 @@ Rectangle {
                 }
                 Btn { visible: root.run && root.run.future && root.run.status === "planned"; Layout.fillWidth: true; kind: "primary"; icon: "play"; text: backend.s.send_now
                       onClicked: root.act.sendNow(root.runId, root.chatRow ? root.chatRow.title : "") }
-                Btn { visible: root.run && root.run.future && root.run.status === "planned"; Layout.fillWidth: true; icon: "dice"; text: backend.s.reroll_time
+                Btn { visible: !!root.run && root.run.future === true && root.run.oneOff === true; Layout.fillWidth: true; icon: "pencil"; text: backend.s.post_edit
+                      onClicked: root.act.addPost(root.run.cid, root.runId) }
+                Btn { visible: root.run && root.run.future && root.run.status === "planned" && !root.run.oneOff; Layout.fillWidth: true; icon: "dice"; text: backend.s.reroll_time
                       enabled: !!root.run && root.run.canDice === true; tip: backend.s.dice_one; onClicked: backend.rerollRun(root.runId) }
                 Btn { visible: root.run && root.run.future && root.run.status === "planned"; Layout.fillWidth: true; icon: "skip"; text: backend.s.ov_skip
                       onClicked: backend.skipRun(root.runId) }

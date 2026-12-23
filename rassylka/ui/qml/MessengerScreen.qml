@@ -264,6 +264,7 @@ Item {
                                 anchors.fill: parent; anchors.margins: 18
                                 visible: root.page === "journal"
                                 onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
+                                onAddPostRequested: (id) => root.act.addPost(backend.selectedChannel, id)
                                 onSpreadRequested: { root.go("schedule"); backend.startSpread() }
                                 onCalendarRequested: root.go("calendar")
                                 onExportRequested: root.act.exportJournal()

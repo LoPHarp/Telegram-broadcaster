@@ -28,6 +28,7 @@ Card {
             Btn { Layout.fillWidth: true; text: backend.s.step_ad + (backend.selectedInfo.own ? " · " + backend.s.label_own : " · " + backend.s.label_shared)
                   icon: "doc"; onClicked: root.openAd() }
             Btn { Layout.fillWidth: true; text: backend.s.step_schedule; icon: "calendar"; onClicked: root.openSchedule() }
+            Btn { Layout.fillWidth: true; text: backend.s.post_add; icon: "plus"; onClicked: root.act.addPost(backend.selectedChannel) }
             Cap { text: backend.s.cd_last }
             Repeater {
                 id: hist

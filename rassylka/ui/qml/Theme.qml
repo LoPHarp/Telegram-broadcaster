@@ -1,45 +1,45 @@
 pragma Singleton
 import QtQuick
 
-// Strict IDE-like palette (docs/REDESIGN_UI.md §1).
+// Strict IDE-like palette (docs/REDESIGN_UI.md §1); since 1.3 with a blue tint instead of plain grey.
 QtObject {
     // dark (default) / light / system (follows the OS colour scheme, Qt 6.5+)
     property string themeName: "dark"
     readonly property bool light: themeName === "light"
                                   || (themeName === "system" && Qt.styleHints.colorScheme === Qt.ColorScheme.Light)
-    readonly property color bg: light ? "#FFFFFF" : "#1E1F22"
-    readonly property color gap: light ? "#E4E6EA" : "#141517"          // background between the framed panels
-    readonly property color islandBorder: light ? "#D0D3D9" : "#3C3F45"
-    readonly property color panel: light ? "#F7F8FA" : "#2B2D30"
-    readonly property color panelHeader: light ? "#EEF0F3" : "#25272A"
-    readonly property color line: light ? "#DFE1E5" : "#1E1F22"
-    readonly property color lineInner: light ? "#E8EAEE" : "#313337"
-    readonly property color border: light ? "#D3D6DC" : "#393B40"
-    readonly property color borderStrong: light ? "#C0C4CB" : "#43454A"
-    readonly property color text: light ? "#1E2228" : "#DFE1E5"
-    readonly property color textMenu: light ? "#2A2E35" : "#C9CCD2"
-    readonly property color text2: light ? "#5C616A" : "#9DA0A8"
-    readonly property color text3: light ? "#8D929A" : "#6F737A"
-    property color accent: "#5A6B7D"
+    readonly property color bg: light ? "#FFFFFF" : "#161A23"
+    readonly property color gap: light ? "#DDE4EF" : "#0E1118"          // background between the framed panels
+    readonly property color islandBorder: light ? "#C9D3E3" : "#323A4C"
+    readonly property color panel: light ? "#F5F8FD" : "#1F2531"
+    readonly property color panelHeader: light ? "#E9F0FA" : "#1A1F2A"
+    readonly property color line: light ? "#D9E1EE" : "#141821"
+    readonly property color lineInner: light ? "#E4EAF4" : "#2A3242"
+    readonly property color border: light ? "#CDD6E5" : "#343D50"
+    readonly property color borderStrong: light ? "#B6C2D6" : "#465370"
+    readonly property color text: light ? "#1A2130" : "#E6EAF2"
+    readonly property color textMenu: light ? "#26303F" : "#CDD4E0"
+    readonly property color text2: light ? "#556074" : "#9CA7BB"
+    readonly property color text3: light ? "#828DA1" : "#6F7B94"
+    property color accent: "#2F6BEB"
     readonly property color accentSoft: Qt.rgba(accent.r, accent.g, accent.b, light ? 0.24 : 0.4)
     readonly property color accentText: "white"            // text and icons on a solid accent background
     readonly property color selText: light ? text : "white" // text of a selected row (on accentSoft)
     readonly property color selSub: light ? "#3E4A59" : "#D3DEEE"
-    readonly property color info: light ? "#2C66B0" : "#7EA6D8"
-    readonly property color infoLight: light ? "#1D4F8F" : "#A6C3E8"
-    readonly property color ok: light ? "#2C8A55" : "#6FBF8E"
-    readonly property color warn: light ? "#A87512" : "#D9B45A"
-    readonly property color warnBorder: light ? "#E3CC93" : "#6B5A2E"
-    readonly property color error: light ? "#D23F4C" : "#E06C75"
-    readonly property color errorText: light ? "#BC3440" : "#E88B92"
-    readonly property color errorBadgeBg: light ? "#FBE1E4" : "#5C2B30"
-    readonly property color errorBadgeText: light ? "#B02C37" : "#F0A3A9"
-    readonly property color sent: light ? "#6B7079" : "#8A8E96"
-    readonly property color cycleWindow: light ? "#E3EAF4" : "#2F3440"
-    readonly property color outMonth: light ? "#D6D9DE" : "#060607"   // days of another month: clearly not this one
-    readonly property color hover: light ? "#E9EBEF" : "#35373B"
-    readonly property color rowHover: light ? "#F0F2F5" : "#24262A"
-    readonly property color dashed: light ? "#AEB3BB" : "#4E5157"
+    readonly property color info: light ? "#1F63C9" : "#6FA8FF"
+    readonly property color infoLight: light ? "#174E9F" : "#A3C7FF"
+    readonly property color ok: light ? "#1D8A52" : "#5FD39A"
+    readonly property color warn: light ? "#A56C00" : "#F2C25C"
+    readonly property color warnBorder: light ? "#E8CD8A" : "#73602C"
+    readonly property color error: light ? "#D6303F" : "#F2646F"
+    readonly property color errorText: light ? "#BC2636" : "#F5929A"
+    readonly property color errorBadgeBg: light ? "#FDE0E3" : "#5E2831"
+    readonly property color errorBadgeText: light ? "#B02030" : "#F8A9B0"
+    readonly property color sent: light ? "#68748A" : "#8894AB"
+    readonly property color cycleWindow: light ? "#DDE8FB" : "#243150"
+    readonly property color outMonth: light ? "#D3DAE6" : "#0B0E14"   // days of another month: clearly not this one
+    readonly property color hover: light ? "#E3EBF8" : "#2B3445"
+    readonly property color rowHover: light ? "#EDF3FC" : "#1B212C"
+    readonly property color dashed: light ? "#A3B0C6" : "#4C5973"
     // charts (validated with the dataviz checker on both panel surfaces: band, chroma, CVD, contrast)
     readonly property color chartSent: light ? "#257DE0" : "#338CED"
     readonly property color chartError: "#DC3C3D"

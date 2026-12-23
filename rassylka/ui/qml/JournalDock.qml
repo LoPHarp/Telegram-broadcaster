@@ -9,6 +9,7 @@ Rectangle {
     property alias chFilter: chFilter
     signal closeRequested()
     signal sendNowRequested(int runId, string channel)
+    signal addPostRequested(int runId)
     signal editQueueRequested()
     color: Theme.panel
     readonly property var cols: [0.2, 0.24, 0.18, 0.38]
@@ -50,6 +51,7 @@ Rectangle {
             TabBtn { idx: 1; label: backend.s.history }
             TabBtn { idx: 2; label: backend.s.problems; count: String(backend.problemModel.count); badge: backend.problemModel.count > 0 }
             Item { Layout.fillWidth: true }
+            Btn { icon: "plus"; text: backend.s.post_add; implicitHeight: 24; Layout.rightMargin: 6; onClicked: root.addPostRequested(0) }
             Btn { icon: "pencil"; text: backend.s.queue_edit; implicitHeight: 24; Layout.rightMargin: 8; onClicked: root.editQueueRequested() }
             ComboX { id: chFilter; bare: true; textRole: "title"; model: backend.journalChannels; currentIndex: backend.journalChannelIndex
                      onActivated: (i) => backend.setJournalChannel(backend.journalChannels[i].id) }

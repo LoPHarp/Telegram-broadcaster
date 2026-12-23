@@ -203,6 +203,7 @@ Item {
                         Layout.preferredHeight: Math.max(110, Math.min(root.jH, root.height - 420))
                         JournalDock { id: journal; anchors.fill: parent; onCloseRequested: backend.setLayout("journalOn", false)
                                       onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
+                                      onAddPostRequested: (id) => root.act.addPost(backend.selectedChannel, id)
                                       onEditQueueRequested: queueDlg.open() }
                         Splitter { vertical: true; anchors.top: parent.top; anchors.topMargin: -6; height: 6; width: parent.width
                                    onMoved: (d) => root.jH = Math.max(110, Math.min(root.height - 420, root.jH - d))
@@ -252,6 +253,7 @@ Item {
             JournalPage {
                 Layout.fillWidth: true; Layout.fillHeight: true; Layout.margins: 12; Layout.topMargin: 0
                 onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
+                onAddPostRequested: (id) => root.act.addPost(backend.selectedChannel, id)
                 onSpreadRequested: backend.startSpread()
                 onCalendarRequested: { queueDlg.close(); backend.activateTab("calendar") }
                 onExportRequested: root.act.exportJournal()

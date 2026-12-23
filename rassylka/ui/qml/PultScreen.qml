@@ -14,6 +14,9 @@ Item {
     readonly property bool compact: width < 1340
     readonly property bool editorPage: page === "ads" || page === "schedule"
     readonly property string centerKind: editorPage ? "editor" : (toolPages.indexOf(page) >= 0 ? page : "other")
+    // the way of an announcement: where → what → when; the same order as in the menu
+    readonly property var steps: ["chats", "ads", "schedule"]
+    readonly property bool stepPage: steps.indexOf(page) >= 0
     readonly property int step: page === "schedule" ? 1 : 0
     readonly property var editor: adsStep.editor
     property alias journal: journalPage
@@ -56,14 +59,14 @@ Item {
     }
 
     readonly property var nav: [
-        { key: "home", icon: "home", label: backend.s.pt_home },
-        { key: "ads", icon: "megaphone", label: backend.s.pt_ads, badge: 0 },
-        { key: "chats", icon: "channel", label: backend.s.pt_chats, badge: backend.channelStats.total || 0 },
-        { key: "schedule", icon: "clock", label: backend.s.pt_schedule },
-        { key: "calendar", icon: "calendar", label: backend.s.pt_calendar },
-        { key: "journal", icon: "doc", label: backend.s.pt_journal, badge: backend.channelStats.errors || 0, bad: true },
-        { key: "stats", icon: "chart", label: backend.s.pt_stats },
-        { key: "settings", icon: "sliders", label: backend.s.pt_settings }
+        { key: "home", icon: "home", tone: "#5B9DFF", label: backend.s.pt_home },
+        { key: "chats", icon: "group", tone: "#2FB8C6", label: backend.s.pt_chats, badge: backend.channelStats.total || 0 },
+        { key: "ads", icon: "megaphone", tone: "#F08A3C", label: backend.s.pt_ads, badge: 0 },
+        { key: "schedule", icon: "clock", tone: "#9B7BF5", label: backend.s.pt_schedule },
+        { key: "calendar", icon: "calendar", tone: "#E5628F", label: backend.s.pt_calendar },
+        { key: "journal", icon: "doc", tone: "#3DB67E", label: backend.s.pt_journal, badge: backend.channelStats.errors || 0, bad: true },
+        { key: "stats", icon: "chart", tone: "#D9A62E", label: backend.s.pt_stats },
+        { key: "settings", icon: "sliders", tone: "#8393AD", label: backend.s.pt_settings }
     ]
     readonly property var pageInfo: ({
         home: ["pt_home", "pt_home_sub"], ads: ["pt_ads", "pt_ads_sub"], chats: ["pt_chats", "pt_chats_sub"],
@@ -77,8 +80,12 @@ Item {
         Layout.fillWidth: true; implicitHeight: Math.round(36 * Theme.grow); radius: 8
         color: cur ? Theme.accentSoft : (m.containsMouse ? Theme.hover : "transparent")
         Rectangle { visible: ni.cur; width: 3; height: parent.height - 14; radius: 2; color: Theme.accent; x: 0; anchors.verticalCenter: parent.verticalCenter }
-        Icon { id: ico; name: ni.d.icon; size: 17; stroke: 1.9; color: ni.cur ? Theme.accent : Theme.text2
-               x: root.compact ? (parent.width - width) / 2 : 14; anchors.verticalCenter: parent.verticalCenter }
+        // every section has a colour of its own
+        Rectangle { id: ico; width: 24; height: 24; radius: 7; x: root.compact ? (parent.width - width) / 2 : 11; anchors.verticalCenter: parent.verticalCenter
+                    readonly property color tone: ni.d.tone || Theme.accent
+                    color: ni.cur ? tone : Qt.rgba(tone.r, tone.g, tone.b, m.containsMouse ? 0.3 : 0.17)
+                    Behavior on color { ColorAnimation { duration: Theme.d(140) } }
+                    Icon { anchors.centerIn: parent; name: ni.d.icon; size: 15; stroke: 2; color: ni.cur ? "white" : Theme.light ? Qt.darker(ico.tone, 1.25) : ico.tone } }
         Text { visible: !root.compact; anchors.left: ico.right; anchors.leftMargin: 11; anchors.verticalCenter: parent.verticalCenter
                text: ni.d.label; color: ni.cur ? Theme.selText : Theme.text; font.pixelSize: Theme.fsText; font.family: Theme.font
                font.weight: ni.cur ? Font.DemiBold : Font.Normal }
@@ -210,23 +217,24 @@ Item {
                             Btn { icon: "bookmark"; text: backend.s.test_saved; compact: root.width < 1500; implicitHeight: 30
                                   enabled: !backend.editor.tooLong && !backend.editor.previewEmpty
                                   onClicked: backend.sendTest() }
-                            Btn { visible: root.page === "home"; kind: "primary"; implicitHeight: 30; text: backend.s.pt_ads + "  →"; onClicked: root.go("ads") }
+                            Btn { visible: root.page === "home"; kind: "primary"; implicitHeight: 30; readonly property bool empty: !(backend.channelStats.total > 0)
+                                  text: (empty ? backend.s.pt_chats : backend.s.pt_ads) + "  →"; onClicked: root.go(empty ? "chats" : "ads") }
                         }
                     }
-                    // step strip: only for the two steps of an announcement
+                    // step strip: chats → announcement → schedule
                     Rectangle {
-                        visible: root.editorPage
+                        visible: root.stepPage
                         Layout.fillWidth: true; Layout.preferredHeight: visible ? Math.round(44 * Theme.grow) : 0; color: Theme.bg
                         Row {
                             x: 24; anchors.verticalCenter: parent.verticalCenter; spacing: 10
                             Repeater {
-                                model: [backend.s.step_ad, backend.s.step_schedule]
+                                model: [backend.s.pt_chats, backend.s.step_ad, backend.s.step_schedule]
                                 Row {
                                     spacing: 10
                                     Icon { visible: index > 0; name: "chevronRight"; size: 13; stroke: 2; color: Theme.text3; anchors.verticalCenter: parent.verticalCenter }
                                     Rectangle {
                                         implicitWidth: sr.implicitWidth + 22; implicitHeight: 28; radius: 14
-                                        readonly property bool cur: root.step === index
+                                        readonly property bool cur: root.page === root.steps[index]
                                         color: cur ? Theme.accentSoft : (sm.containsMouse ? Theme.hover : "transparent")
                                         border.color: cur ? Theme.accent : Theme.border
                                         Row { id: sr; anchors.centerIn: parent; spacing: 7
@@ -237,12 +245,12 @@ Item {
                                             Text { text: modelData; font.pixelSize: Theme.fs; font.family: Theme.font; anchors.verticalCenter: parent.verticalCenter
                                                    font.weight: parent.parent.cur ? Font.DemiBold : Font.Normal; color: parent.parent.cur ? Theme.text : Theme.text2 } }
                                         MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                    onClicked: root.go(index === 0 ? "ads" : "schedule") }
+                                                    onClicked: root.go(root.steps[index]) }
                                     }
                                 }
                             }
                             // whose announcement it is
-                            Text { anchors.verticalCenter: parent.verticalCenter; leftPadding: 16
+                            Text { visible: root.editorPage; anchors.verticalCenter: parent.verticalCenter; leftPadding: 16
                                    text: root.chatId ? backend.selectedTitle : backend.s.tab_general
                                    color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font }
                         }
@@ -275,7 +283,7 @@ Item {
                         }
 
                         ChatsPage {
-                            anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 12
+                            anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 6
                             visible: root.page === "chats"
                             act: root.act
                             onOpenAd: root.go("ads")
@@ -286,6 +294,7 @@ Item {
                             anchors.fill: parent; anchors.margins: pages.pad; anchors.topMargin: 12
                             visible: root.page === "journal"
                             onSendNowRequested: (id, ch) => root.act.sendNow(id, ch)
+                            onAddPostRequested: (id) => root.act.addPost(backend.selectedChannel, id)
                             onSpreadRequested: { root.go("schedule"); backend.startSpread() }
                             onCalendarRequested: root.go("calendar")
                             onExportRequested: root.act.exportJournal()
@@ -314,20 +323,22 @@ Item {
                         }
                     }
 
-                    // bottom bar of the two steps: «Далее» is always at the bottom right
+                    // bottom bar of the steps: «Далее» is always at the bottom right
                     Rectangle {
-                        visible: root.editorPage
+                        visible: root.stepPage
                         Layout.fillWidth: true; Layout.preferredHeight: visible ? Math.round(56 * Theme.grow) : 0; color: Theme.panel
                         Rectangle { width: parent.width; height: 1; color: Theme.line }
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: 24; anchors.rightMargin: 24; spacing: 10
                             Text { Layout.fillWidth: true; elide: Text.ElideRight; color: Theme.text2; font.pixelSize: Theme.fs; font.family: Theme.font
-                                   text: root.step === 0 ? backend.s.pt_step_hint_ad : backend.s.pt_step_hint_sched }
-                            Btn { visible: root.step === 0 && backend.mode === "detailed"; icon: "check"; implicitHeight: 32; text: backend.s.apply_all_channels
+                                   text: root.page === "chats" ? backend.s.pt_step_hint_chats : root.page === "ads" ? backend.s.pt_step_hint_ad : backend.s.pt_step_hint_sched }
+                            Btn { visible: root.page === "ads" && backend.mode === "detailed"; icon: "check"; implicitHeight: 32; text: backend.s.apply_all_channels
                                   onClicked: root.act.applyAll() }
-                            Btn { visible: root.step === 1; text: "←  " + backend.s.step_back; implicitHeight: 32; onClicked: root.go("ads") }
-                            Btn { visible: root.step === 0; kind: "primary"; implicitHeight: 32; text: backend.s.step_next + "  →"; onClicked: root.go("schedule") }
-                            Btn { visible: root.step === 1; kind: "primary"; implicitHeight: 32; icon: "check"; text: backend.s.pt_done; onClicked: root.go("home") }
+                            Btn { visible: root.page === "ads"; text: "←  " + backend.s.step_back_chats; implicitHeight: 32; onClicked: root.go("chats") }
+                            Btn { visible: root.page === "schedule"; text: "←  " + backend.s.step_back; implicitHeight: 32; onClicked: root.go("ads") }
+                            Btn { visible: root.page === "chats"; kind: "primary"; implicitHeight: 32; text: backend.s.step_next_ad + "  →"; onClicked: root.go("ads") }
+                            Btn { visible: root.page === "ads"; kind: "primary"; implicitHeight: 32; text: backend.s.step_next + "  →"; onClicked: root.go("schedule") }
+                            Btn { visible: root.page === "schedule"; kind: "primary"; implicitHeight: 32; icon: "check"; text: backend.s.pt_done; onClicked: root.go("home") }
                         }
                     }
                 }

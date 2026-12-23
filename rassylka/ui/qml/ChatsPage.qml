@@ -11,7 +11,7 @@ Item {
     property string kindFilter: "all"      // all | group | channel
     property string stateFilter: "all"     // all | active | errors | off
     readonly property int selId: backend.selectedChannel
-    readonly property var cols: [0.34, 0.12, 0.12, 0.16, 0.16]
+    readonly property var cols: [0.32, 0.17, 0.14, 0.18, 0.19]
 
     function shown(row) {
         if (kindFilter !== "all" && row.kind !== kindFilter) return false
