@@ -31,13 +31,15 @@ PREFIX = os.environ.get("SHOT_PREFIX", "")
 
 async def scenario(app: App):
     win, b = app.window, app.backend
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QPoint, Qt
     from PySide6.QtQml import QQmlEngine, QQmlExpression
+    from PySide6.QtTest import QTest
     win.setFlags(win.flags() | Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
     win.setPosition(-6000, -6000)
     win.resize(W, H)
 
     async def shot(name, wait=0.7):
+        QTest.mouseMove(win, QPoint(W // 2 + 120, 4))     # nothing hovered: no tooltip in the picture
         await asyncio.sleep(wait)
         img = win.grabWindow()
         img.save(str(OUT / f"{PREFIX}{name}.png"))
@@ -52,7 +54,9 @@ async def scenario(app: App):
 
     while b.screen != "main":
         await asyncio.sleep(0.2)
-    await asyncio.sleep(2.8)
+    if "SHOT_LANG" in os.environ:
+        b.setLang(os.environ["SHOT_LANG"])
+    await asyncio.sleep(4)
     qml("noticeDlg.close()")
     await asyncio.sleep(0.3)
     pages = os.environ.get("SHOT_PAGES", "home,ads,chats,schedule,journal,stats,settings,account,calendar").split(",")
@@ -96,8 +100,6 @@ async def scenario(app: App):
                 b.setChannelEnabled(c.id, True)
             qml("mainScreen.goto('chats')")
         elif p in ("drag-template", "drag-template-mid"):   # перетаскиваем первый шаблон мышью на блок варианта (Пульт, 1440×900)
-            from PySide6.QtTest import QTest
-            from PySide6.QtCore import QPoint
             b.activateTab("general")
             qml("mainScreen.goto('ads')")
             await asyncio.sleep(0.6)
