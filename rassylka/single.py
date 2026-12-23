@@ -73,13 +73,11 @@ class SingleInstance(QObject):
         return True
 
     def _on_connection(self):
+        """The knock itself is the request. Its text is not waited for: on Windows it is lost when the second copy
+        quits before it is read."""
         while self.server.hasPendingConnections():
             conn = self.server.nextPendingConnection()
-            conn.readyRead.connect(lambda c=conn: self._on_message(c))
             conn.disconnected.connect(conn.deleteLater)
-
-    def _on_message(self, conn):
-        if b"show" in bytes(conn.readAll()):
             log.info("another copy was started: showing the window")
             self.activated.emit()
 
